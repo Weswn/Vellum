@@ -374,6 +374,52 @@
       border-color: var(--border);
       font-weight: 500;
     }
+    /* Night Reading Mode override for light Stages I-IV */
+    body.night-mode[data-tier="1"],
+    body.night-mode[data-tier="2"],
+    body.night-mode[data-tier="3"],
+    body.night-mode[data-tier="4"] {
+      --bg-base: #14181a;
+      --scrim: rgba(12, 16, 18, 0.72);
+      --surface: rgba(24, 30, 34, 0.9);
+      --surface-muted: rgba(34, 42, 47, 0.75);
+      --surface-peek: rgba(22, 27, 30, 0.6);
+      --ink: #f0ece4;
+      --ink-soft: #c7c1b5;
+      --ink-faint: #8f9694;
+      --accent: #d8b578;
+      --accent-soft: rgba(216, 181, 120, 0.16);
+      --border: rgba(240, 236, 228, 0.15);
+      --pill-bg: rgba(22, 27, 30, 0.78);
+      --pill-active-bg: #d8b578;
+      --pill-active-ink: #171b1e;
+      --highlight-bg: rgba(216, 181, 120, 0.22);
+      --highlight-ink: #f8deae;
+    }
+
+    /* Recall Mode blur reveal */
+    .recall-blurred {
+      filter: blur(7px);
+      opacity: 0.55;
+      cursor: pointer;
+      transition: filter 0.28s ease, opacity 0.28s ease;
+      position: relative;
+    }
+    .recall-blurred:hover { opacity: 0.75; }
+    .recall-hint-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-size: 9px;
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      cursor: pointer;
+    }
   </style>
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -410,7 +456,7 @@
         </div>
       </div>
 
-      <!-- Actions -->
+      <!-- Actions (Clean & Minimal — secondary controls live in Menu) -->
       <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
         <button id="index-btn" type="button" title="Browse full frequency index" aria-label="Open word index"
           class="icon-btn w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center">
@@ -420,13 +466,10 @@
           class="icon-btn w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center">
           <i data-lucide="plus" class="w-3.5 h-3.5 sm:w-4 sm:h-4"></i>
         </button>
-        <button id="shuffle-btn" type="button" title="Shuffle stage deck" aria-label="Shuffle cards"
-          class="icon-btn w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center">
-          <i data-lucide="shuffle" class="w-3.5 h-3.5 sm:w-4 sm:h-4"></i>
-        </button>
-        <button id="fullscreen-btn" type="button" title="Toggle full screen" aria-label="Toggle full screen"
-          class="icon-btn w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center">
-          <i data-lucide="maximize-2" class="w-3.5 h-3.5 sm:w-4 sm:h-4"></i>
+        <button id="menu-btn" type="button" title="Menu & filters" aria-label="Open menu and filters"
+          class="icon-btn relative w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center">
+          <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 sm:w-4 sm:h-4"></i>
+          <span id="filter-active-dot" class="hidden absolute top-1 right-1 w-2 h-2 rounded-full" style="background: var(--accent);"></span>
         </button>
         <button id="saved-btn" type="button" title="Saved words" aria-label="Open saved words"
           class="icon-btn h-8 sm:h-9 px-2.5 sm:px-3.5 rounded-full flex items-center gap-1 sm:gap-1.5 text-xs font-medium">
@@ -474,6 +517,7 @@
 
       <!-- Tier Subtitle Caption -->
       <div class="text-center mb-3 px-2">
+        <div id="active-filter-bar" class="hidden mb-1.5 flex items-center justify-center gap-1.5 flex-wrap"></div>
         <p id="tier-caption" class="font-display italic text-base sm:text-lg tracking-wide" style="color: var(--ink-soft);">
           Everyday elegance — crisp, luminous words for lucid prose.
         </p>
@@ -529,7 +573,7 @@
           <span id="progress-label" class="font-mono-meta">#01 · 60+</span>
           <span id="swipe-hint" class="flex items-center gap-1.5 tracking-wide">
             <i data-lucide="infinity" class="w-3.5 h-3.5" style="color: var(--accent);"></i>
-            <span id="stream-status-text">Continuous stream · swipe for more</span>
+            <span id="stream-status-text">Swipe ←/→ browse · ↑ know · ↓ retry</span>
           </span>
           <span id="seen-label" class="font-mono-meta">1 seen</span>
         </div>
@@ -665,6 +709,124 @@
           </button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Menu & Filters Sheet -->
+  <div id="menu-overlay" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center p-0 sm:p-4">
+    <div id="menu-backdrop" class="absolute inset-0 bg-black/45 backdrop-blur-sm"></div>
+    <div class="relative z-10 w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl border shadow-2xl overflow-hidden max-h-[85dvh] flex flex-col"
+      style="background: var(--surface); border-color: var(--border); backdrop-filter: blur(26px);">
+      <div class="flex items-center justify-between px-6 py-4 border-b" style="border-color: var(--border);">
+        <div>
+          <p class="text-[10px] uppercase tracking-[0.2em] font-mono-meta" style="color: var(--accent);">Preferences</p>
+          <h3 class="font-display text-2xl font-semibold leading-tight mt-0.5">Menu &amp; Filters</h3>
+        </div>
+        <button id="close-menu-btn" type="button" aria-label="Close menu"
+          class="icon-btn w-8 h-8 rounded-full flex items-center justify-center">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="p-6 overflow-y-auto thin-scroll space-y-5 text-xs">
+        <!-- Part of Speech Filter -->
+        <div>
+          <p class="font-mono-meta text-[10px] uppercase tracking-[0.18em] mb-2" style="color: var(--ink-faint);">Part of Speech</p>
+          <div id="pos-filter-group" class="flex flex-wrap gap-1.5">
+            <button type="button" data-pos-filter="all" class="tier-pill active px-3 py-1.5 rounded-full text-xs">All</button>
+            <button type="button" data-pos-filter="adjective" class="tier-pill px-3 py-1.5 rounded-full text-xs">Adjective</button>
+            <button type="button" data-pos-filter="noun" class="tier-pill px-3 py-1.5 rounded-full text-xs">Noun</button>
+            <button type="button" data-pos-filter="verb" class="tier-pill px-3 py-1.5 rounded-full text-xs">Verb</button>
+            <button type="button" data-pos-filter="adverb" class="tier-pill px-3 py-1.5 rounded-full text-xs">Adverb</button>
+          </div>
+        </div>
+
+        <!-- Rarity / Frequency Filter -->
+        <div>
+          <p class="font-mono-meta text-[10px] uppercase tracking-[0.18em] mb-2" style="color: var(--ink-faint);">Word Frequency</p>
+          <div id="freq-filter-group" class="flex flex-wrap gap-1.5">
+            <button type="button" data-freq-filter="all" class="tier-pill active px-3 py-1.5 rounded-full text-xs">All</button>
+            <button type="button" data-freq-filter="common" class="tier-pill px-3 py-1.5 rounded-full text-xs">Everyday–Common</button>
+            <button type="button" data-freq-filter="moderate" class="tier-pill px-3 py-1.5 rounded-full text-xs">Moderate</button>
+            <button type="button" data-freq-filter="rare" class="tier-pill px-3 py-1.5 rounded-full text-xs">Rare–Ultra-rare</button>
+          </div>
+        </div>
+
+        <!-- Source Filter -->
+        <div>
+          <p class="font-mono-meta text-[10px] uppercase tracking-[0.18em] mb-2" style="color: var(--ink-faint);">Dictionary Source</p>
+          <div id="source-filter-group" class="flex flex-wrap gap-1.5">
+            <button type="button" data-source-filter="all" class="tier-pill active px-3 py-1.5 rounded-full text-xs">All</button>
+            <button type="button" data-source-filter="Merriam-Webster" class="tier-pill px-3 py-1.5 rounded-full text-xs">Merriam-Webster</button>
+            <button type="button" data-source-filter="Wiktionary" class="tier-pill px-3 py-1.5 rounded-full text-xs">Wiktionary</button>
+            <button type="button" data-source-filter="Free Dictionary" class="tier-pill px-3 py-1.5 rounded-full text-xs">Free Dictionary</button>
+          </div>
+        </div>
+
+        <!-- Saved Only Toggle -->
+        <label class="flex items-center justify-between gap-3 p-3.5 rounded-2xl border cursor-pointer"
+          style="background: var(--surface-muted); border-color: var(--border);">
+          <div>
+            <p class="font-medium text-xs" style="color: var(--ink);">Saved words only</p>
+            <p class="text-[11px] mt-0.5" style="color: var(--ink-faint);">Swipe exclusively through your bookmarked folio</p>
+          </div>
+          <input id="saved-only-toggle" type="checkbox" class="w-4 h-4 accent-[#5e6f46]" />
+        </label>
+
+        <!-- Recall Quiz Mode Toggle -->
+        <label class="flex items-center justify-between gap-3 p-3.5 rounded-2xl border cursor-pointer"
+          style="background: var(--surface-muted); border-color: var(--border);">
+          <div>
+            <p class="font-medium text-xs" style="color: var(--ink);">Recall mode (Quiz)</p>
+            <p class="text-[11px] mt-0.5" style="color: var(--ink-faint);">Blur definitions until you tap to reveal</p>
+          </div>
+          <input id="recall-mode-toggle" type="checkbox" class="w-4 h-4 accent-[#5e6f46]" />
+        </label>
+
+        <!-- Night Reading Mode Toggle -->
+        <label class="flex items-center justify-between gap-3 p-3.5 rounded-2xl border cursor-pointer"
+          style="background: var(--surface-muted); border-color: var(--border);">
+          <div>
+            <p class="font-medium text-xs" style="color: var(--ink);">Night reading mode</p>
+            <p class="text-[11px] mt-0.5" style="color: var(--ink-faint);">Soft charcoal palette for light Stages I–IV</p>
+          </div>
+          <input id="night-mode-toggle" type="checkbox" class="w-4 h-4 accent-[#5e6f46]" />
+        </label>
+
+        <!-- Draw 10 Fresh Live Words Button -->
+        <button id="draw-batch-btn" type="button"
+          class="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-2xl border font-medium transition hover:opacity-85"
+          style="background: var(--accent-soft); border-color: var(--border); color: var(--accent);">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+          <span>Draw 10 New Words into Stage</span>
+        </button>
+
+        <!-- Quick Actions -->
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <button id="shuffle-btn" type="button"
+            class="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-2xl border font-medium transition hover:opacity-85"
+            style="background: var(--surface-muted); border-color: var(--border); color: var(--ink);">
+            <i data-lucide="shuffle" class="w-3.5 h-3.5" style="color: var(--accent);"></i>
+            <span>Shuffle</span>
+          </button>
+          <button id="fullscreen-btn" type="button"
+            class="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-2xl border font-medium transition hover:opacity-85"
+            style="background: var(--surface-muted); border-color: var(--border); color: var(--ink);">
+            <i data-lucide="maximize-2" class="w-3.5 h-3.5" style="color: var(--accent);"></i>
+            <span>Fullscreen</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="px-6 py-4 border-t flex items-center justify-between gap-3" style="border-color: var(--border);">
+        <span id="menu-match-count" class="font-mono-meta text-[11px]" style="color: var(--ink-faint);">60 words match</span>
+        <div class="flex items-center gap-2">
+          <button id="reset-filters-btn" type="button" class="text-xs underline px-2 py-1" style="color: var(--ink-soft);">Reset</button>
+          <button id="apply-menu-btn" type="button"
+            class="px-4 py-1.5 rounded-full text-xs font-medium transition hover:opacity-90"
+            style="background: var(--pill-active-bg); color: var(--pill-active-ink);">Done</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -1331,7 +1493,17 @@
       },
       saved: [],
       seen: ['calm'],
-      hasSwiped: false
+      hasSwiped: false,
+      filters: {
+        pos: 'all',
+        freq: 'all',
+        source: 'all',
+        savedOnly: false
+      },
+      mastered: {},
+      recallMode: false,
+      nightMode: false,
+      revealedIds: new Set()
     };
 
     try {
@@ -1341,6 +1513,9 @@
         if (Array.isArray(parsed.saved)) state.saved = parsed.saved;
         if (Array.isArray(parsed.seen)) state.seen = parsed.seen;
         if (parsed.tier >= 1 && parsed.tier <= 7) state.tier = parsed.tier;
+        if (parsed.mastered && typeof parsed.mastered === 'object') state.mastered = parsed.mastered;
+        if (typeof parsed.nightMode === 'boolean') state.nightMode = parsed.nightMode;
+        if (typeof parsed.recallMode === 'boolean') state.recallMode = parsed.recallMode;
         if (Array.isArray(parsed.customWords)) {
           parsed.customWords.forEach(cw => {
             if (cw && cw.id && cw.word && cw.tier >= 1 && cw.tier <= 7 && !wordMap[cw.id]) {
@@ -1360,7 +1535,10 @@
           saved: state.saved,
           seen: state.seen,
           tier: state.tier,
-          customWords: state.customWords
+          customWords: state.customWords,
+          mastered: state.mastered,
+          nightMode: state.nightMode,
+          recallMode: state.recallMode
         }));
       } catch (_) {}
     }
@@ -1394,8 +1572,44 @@
       return `<span class="inline-flex items-center gap-1.5 font-mono-meta text-[10px]" style="color: var(--ink-faint);" title="Corpus frequency: ${escapeHtml(info.detail)}"><span class="freq-bars">${bars}</span><span>${info.label}</span></span>`;
     }
 
+    function haptic(ms = 12) {
+      try { if (navigator.vibrate) navigator.vibrate(ms); } catch (_) {}
+    }
+
+    function isMasteredNow(id) {
+      const until = state.mastered && state.mastered[id];
+      return until && Date.now() < until;
+    }
+
+    function matchesFilters(w) {
+      if (!w) return false;
+      const f = state.filters;
+      if (f.savedOnly && !state.saved.includes(w.id)) return false;
+      if (!f.savedOnly && isMasteredNow(w.id)) return false;
+      if (f.pos !== 'all') {
+        const posText = String(w.pos || '').toLowerCase();
+        if (!posText.includes(f.pos)) return false;
+      }
+      if (f.freq !== 'all') {
+        const fv = Number(w.freq || 0);
+        if (f.freq === 'common' && fv < 4) return false;
+        if (f.freq === 'moderate' && (fv < 0.8 || fv >= 4)) return false;
+        if (f.freq === 'rare' && fv >= 0.8) return false;
+      }
+      if (f.source !== 'all') {
+        const src = String(w.source || '').toLowerCase();
+        if (!src.includes(f.source.toLowerCase())) return false;
+      }
+      return true;
+    }
+
+    function hasActiveFilters() {
+      const f = state.filters;
+      return f.pos !== 'all' || f.freq !== 'all' || f.source !== 'all' || f.savedOnly;
+    }
+
     function getCurrentDeck() {
-      return state.deckOrders[state.tier].map(id => wordMap[id]);
+      return state.deckOrders[state.tier].map(id => wordMap[id]).filter(matchesFilters);
     }
 
     function getCurrentWord() {
@@ -1534,6 +1748,25 @@
 
     function renderCard(animClass = '') {
       const deck = getCurrentDeck();
+      updateFilterIndicators(deck);
+      if (!deck.length) {
+        activeCard.style.transform = '';
+        activeCard.style.opacity = '';
+        activeCard.innerHTML = `
+          <div class="my-auto text-center py-10 px-4">
+            <i data-lucide="filter-x" class="w-8 h-8 mx-auto mb-3 opacity-45" style="color: var(--accent);"></i>
+            <h2 class="font-display text-2xl font-semibold mb-1.5">No matching words here</h2>
+            <p class="text-xs mb-5 max-w-xs mx-auto" style="color: var(--ink-soft);">Try clearing a filter or switching to another stage to keep swiping.</p>
+            <button type="button" id="empty-reset-btn" class="px-4 py-2 rounded-full text-xs font-medium"
+              style="background: var(--pill-active-bg); color: var(--pill-active-ink);">Clear Filters</button>
+          </div>`;
+        document.getElementById('empty-reset-btn')?.addEventListener('click', resetAllFilters);
+        progressLabel.textContent = '#00 · 0';
+        seenLabel.textContent = '0 match';
+        if (window.lucide) window.lucide.createIcons();
+        return;
+      }
+      if (state.index >= deck.length) state.index = 0;
       const entry = deck[state.index];
       const meta = TIER_META[entry.tier];
       markSeen(entry.id);
@@ -1593,16 +1826,19 @@
 
           <div class="w-full max-w-[92%] ornament-line mb-5"></div>
 
-          <!-- Definition -->
-          <div class="w-full text-left mb-4">
-            <p class="font-mono-meta text-[9px] uppercase tracking-[0.2em] mb-1.5" style="color: var(--ink-faint);">Definition</p>
-            <p class="text-[15px] sm:text-base leading-relaxed font-normal" style="color: var(--ink);">
+          <!-- Definition (supports Recall Mode blur-to-reveal) -->
+          <div class="w-full text-left mb-4" data-action="reveal">
+            <div class="flex items-center justify-between mb-1.5">
+              <p class="font-mono-meta text-[9px] uppercase tracking-[0.2em]" style="color: var(--ink-faint);">Definition</p>
+              ${state.recallMode && !state.revealedIds.has(entry.id) ? '<span class="recall-hint-pill">Tap to reveal</span>' : ''}
+            </div>
+            <p class="text-[15px] sm:text-base leading-relaxed font-normal ${state.recallMode && !state.revealedIds.has(entry.id) ? 'recall-blurred' : ''}" style="color: var(--ink);">
               ${escapeHtml(entry.definition)}
             </p>
           </div>
 
           <!-- Sentence -->
-          <div class="w-full text-left rounded-2xl p-4 border" style="background: var(--surface-muted); border-color: var(--border);">
+          <div class="w-full text-left rounded-2xl p-4 border ${state.recallMode && !state.revealedIds.has(entry.id) ? 'recall-blurred' : ''}" data-action="reveal" style="background: var(--surface-muted); border-color: var(--border);">
             <p class="font-mono-meta text-[9px] uppercase tracking-[0.2em] mb-1.5" style="color: var(--ink-faint);">In a sentence</p>
             <p class="font-display italic text-[19px] sm:text-[21px] leading-snug" style="color: var(--ink);">
               “${highlightSentence(entry.sentence, entry.highlight)}”
@@ -1640,6 +1876,16 @@
       `;
 
       // Wire card action buttons
+      activeCard.querySelectorAll('[data-action="reveal"]').forEach(el => {
+        el.addEventListener('click', (e) => {
+          if (state.recallMode && !state.revealedIds.has(entry.id)) {
+            e.stopPropagation();
+            state.revealedIds.add(entry.id);
+            haptic(8);
+            renderCard('');
+          }
+        });
+      });
       activeCard.querySelector('[data-action="speak"]')?.addEventListener('click', (e) => {
         e.stopPropagation();
         speakWord(entry.word);
@@ -1684,85 +1930,110 @@
     // NAVIGATION & ACTIONS
     // =========================================================================
     // =========================================================================
-    // CONTINUOUS ENDLESS WORD GENERATOR (Datamuse + Wiktionary Live Stream)
+    // ROCK-SOLID CONTINUOUS WORD GENERATOR (Datamuse WordNet Defs + Frequency)
     // =========================================================================
     const STAGE_LIVE_BANDS = {
-      1: { minF: 8.0,  maxF: 200.0, prompts: ['gentle','bright','honest','calm','warm','clear','kind'] },
-      2: { minF: 2.0,  maxF: 12.0,  prompts: ['graceful','subtle','modest','refined','charming','polished'] },
-      3: { minF: 0.8,  maxF: 5.0,   prompts: ['vivid','articulate','buoyant','resolute','luminous','keen'] },
-      4: { minF: 0.3,  maxF: 2.5,   prompts: ['eloquent','lucid','pragmatic','candid','austere','poised'] },
-      5: { minF: 0.08, maxF: 1.0,   prompts: ['mellifluous','laconic','ephemeral','poetic','esoteric','bucolic'] },
-      6: { minF: 0.01, maxF: 0.4,   prompts: ['perspicacious','ineffable','recondite','abstruse','erudite','numinous'] },
-      7: { minF: 0.0,  maxF: 0.15,  prompts: ['sesquipedalian','obsolete','whimsical','eccentric','bombastic','pedantic'] }
+      1: { minF: 4.0,   maxF: 500.0, prompts: ['gentle','bright','honest','calm','warm','clear','kind','happy','strong','quiet','smart','swift','clean','fresh','brave'] },
+      2: { minF: 1.0,   maxF: 20.0,  prompts: ['graceful','subtle','modest','refined','charming','polished','clever','steady','polite','cheerful','neat','lively'] },
+      3: { minF: 0.4,   maxF: 8.0,   prompts: ['vivid','articulate','buoyant','resolute','luminous','keen','vibrant','bold','eager','proud','warmth','agile'] },
+      4: { minF: 0.15,  maxF: 4.0,   prompts: ['eloquent','lucid','pragmatic','candid','austere','poised','serene','placid','resilient','coherent','concise','astute'] },
+      5: { minF: 0.03,  maxF: 1.5,   prompts: ['mellifluous','laconic','ephemeral','poetic','esoteric','bucolic','sanguine','liminal','arcane','elegant','evocative'] },
+      6: { minF: 0.005, maxF: 0.5,   prompts: ['perspicacious','ineffable','recondite','abstruse','erudite','numinous','halcyon','labyrinthine','obscure','scholarly'] },
+      7: { minF: 0.0,   maxF: 0.25,  prompts: ['sesquipedalian','whimsical','eccentric','bombastic','pedantic','pretentious','bizarre','curious','loquacious','grandiose'] }
     };
 
     const livePools = { 1: [], 2: [], 3: [], 4: [], 5: [], 6: [], 7: [] };
+    const usedPrompts = { 1: new Set(), 2: new Set(), 3: new Set(), 4: new Set(), 5: new Set(), 6: new Set(), 7: new Set() };
     let isDrawingLive = false;
+
+    const POS_MAP = { n: 'noun', v: 'verb', adj: 'adjective', adv: 'adverb' };
 
     async function refillCandidatePool(tier) {
       const band = STAGE_LIVE_BANDS[tier];
-      const promptWord = band.prompts[Math.floor(Math.random() * band.prompts.length)];
-      try {
-        const res = await fetch(`https://api.datamuse.com/words?ml=${encodeURIComponent(promptWord)}&md=fp&max=45`);
-        if (!res.ok) return;
-        const data = await res.json();
-        const fresh = [];
-        for (const item of data) {
-          const w = (item.word || '').toLowerCase();
-          if (!/^[a-z]{4,22}$/.test(w) || wordMap[w] || livePools[tier].some(x => x.word === w)) continue;
-          let freq = 0;
-          for (const t of (item.tags || [])) {
-            if (t.startsWith('f:')) freq = parseFloat(t.slice(2));
+      let avail = band.prompts.filter(w => !usedPrompts[tier].has(w));
+      if (!avail.length) {
+        usedPrompts[tier].clear();
+        avail = [...band.prompts];
+      }
+      const promptWord = avail[Math.floor(Math.random() * avail.length)];
+      usedPrompts[tier].add(promptWord);
+
+      const endpoints = [
+        `https://api.datamuse.com/words?ml=${encodeURIComponent(promptWord)}&md=df&max=60`,
+        `https://api.datamuse.com/words?rel_syn=${encodeURIComponent(promptWord)}&md=df&max=40`,
+        `https://api.datamuse.com/words?rel_trg=${encodeURIComponent(promptWord)}&md=df&max=40`
+      ];
+
+      for (const url of endpoints) {
+        try {
+          const res = await fetch(url);
+          if (!res.ok) continue;
+          const data = await res.json();
+          const fresh = [];
+          for (const item of data) {
+            const w = (item.word || '').toLowerCase();
+            if (!/^[a-z]{4,22}$/.test(w) || wordMap[w] || livePools[tier].some(x => x.word === w)) continue;
+            if (!Array.isArray(item.defs) || !item.defs.length) continue;
+
+            // Parse first clean dictionary definition ("adj	Clear and bright...")
+            let pickedPos = 'word', pickedDef = '';
+            for (const rawD of item.defs) {
+              const parts = String(rawD).split('\t');
+              if (parts.length < 2) continue;
+              const pCode = parts[0].trim();
+              const dText = parts.slice(1).join(' ').trim();
+              if (dText.length >= 10 && dText.length <= 165) {
+                pickedPos = POS_MAP[pCode] || pCode;
+                pickedDef = dText;
+                break;
+              }
+            }
+            if (!pickedDef) continue;
+
+            let freq = 0;
+            for (const t of (item.tags || [])) {
+              if (t.startsWith('f:')) freq = parseFloat(t.slice(2));
+            }
+            if (freq >= band.minF && freq <= band.maxF) {
+              fresh.push({
+                id: w,
+                tier,
+                word: w,
+                pos: pickedPos,
+                phonetic: '—',
+                definition: pickedDef.charAt(0).toUpperCase() + pickedDef.slice(1),
+                sentence: `They chose the word ${w} for the exact nuance it brought to the sentence.`,
+                highlight: w,
+                etymology: 'Verified live · WordNet & corpus frequency',
+                source: 'Datamuse',
+                url: `https://www.merriam-webster.com/dictionary/${encodeURIComponent(w)}`,
+                freq: Math.round(freq * 10000) / 10000,
+                isLiveDrawn: true
+              });
+            }
           }
-          if (freq >= band.minF && freq <= band.maxF) {
-            fresh.push({ word: w, freq: Math.round(freq * 10000) / 10000 });
+          for (let i = fresh.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [fresh[i], fresh[j]] = [fresh[j], fresh[i]];
           }
-        }
-        // Shuffle lightly so repeated sessions stay surprising
-        for (let i = fresh.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          [fresh[i], fresh[j]] = [fresh[j], fresh[i]];
-        }
-        livePools[tier].push(...fresh);
-      } catch (_) {}
+          if (fresh.length) {
+            livePools[tier].push(...fresh);
+            break;
+          }
+        } catch (_) {}
+      }
     }
 
     async function fetchOneVerifiedCard(tier) {
       if (livePools[tier].length < 4) await refillCandidatePool(tier);
+      // Try matching active POS filter first
+      if (state.filters.pos !== 'all') {
+        const idx = livePools[tier].findIndex(c => c.pos.includes(state.filters.pos) && !wordMap[c.id]);
+        if (idx >= 0) return livePools[tier].splice(idx, 1)[0];
+      }
       while (livePools[tier].length > 0) {
         const cand = livePools[tier].shift();
-        if (wordMap[cand.word]) continue;
-        try {
-          const res = await fetch(`https://en.wiktionary.org/api/rest_v1/page/definition/${encodeURIComponent(cand.word)}`);
-          if (!res.ok) continue;
-          const data = await res.json();
-          for (const entry of (data.en || [])) {
-            const pos = (entry.partOfSpeech || 'word').toLowerCase();
-            for (const d of (entry.definitions || [])) {
-              const raw = String(d.definition || '').replace(/<[^>]+>/g, '').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').trim();
-              if (!raw || raw.length < 12 || raw.length > 165) continue;
-              const low = raw.toLowerCase();
-              if (low.includes('obsolete') || low.includes('archaic') || low.includes('alternative form of') || low.includes('plural of')) continue;
-              const rawEx = (d.examples && d.examples[0]) ? String(d.examples[0]).replace(/<[^>]+>/g, '').replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim() : '';
-              const sentence = (rawEx && rawEx.length <= 155) ? rawEx : `The writer reached for ${cand.word} to capture the exact shade of meaning.`;
-              return {
-                id: cand.word,
-                tier,
-                word: cand.word,
-                pos,
-                phonetic: '—',
-                definition: raw,
-                sentence,
-                highlight: cand.word,
-                etymology: 'Drawn live · Wiktionary & corpus frequency',
-                source: 'Wiktionary',
-                url: `https://en.wiktionary.org/wiki/${encodeURIComponent(cand.word)}`,
-                freq: cand.freq,
-                isLiveDrawn: true
-              };
-            }
-          }
-        } catch (_) {}
+        if (!wordMap[cand.id]) return cand;
       }
       return null;
     }
@@ -1771,7 +2042,7 @@
       if (isDrawingLive) return null;
       isDrawingLive = true;
       const statusEl = document.getElementById('stream-status-text');
-      if (showLoading && statusEl) statusEl.textContent = 'Drawing a fresh word…';
+      if (showLoading && statusEl) statusEl.textContent = 'Drawing fresh words…';
       try {
         const card = await fetchOneVerifiedCard(tier);
         if (card && !wordMap[card.id]) {
@@ -1785,9 +2056,25 @@
         }
       } finally {
         isDrawingLive = false;
-        if (statusEl) statusEl.textContent = 'Continuous stream · swipe for more';
+        if (statusEl) statusEl.textContent = 'Swipe ←/→ browse · ↑ know · ↓ retry';
       }
       return null;
+    }
+
+    async function drawBatchOfTen() {
+      const btn = document.getElementById('draw-batch-btn');
+      if (btn) btn.disabled = true;
+      showToast('Drawing 10 fresh verified words…');
+      let added = 0;
+      for (let i = 0; i < 10; i++) {
+        const c = await ensureMoreWordsAhead(state.tier, true);
+        if (c) added++;
+        else break;
+      }
+      if (btn) btn.disabled = false;
+      syncMenuChips();
+      renderPagination(getCurrentDeck());
+      showToast(added > 0 ? `Added ${added} fresh words to Stage ${TIER_META[state.tier].roman}!` : 'Check internet connection to draw more');
     }
 
     async function goNext() {
@@ -1846,6 +2133,7 @@
     }
 
     function toggleBookmark(id) {
+      haptic(14);
       const idx = state.saved.indexOf(id);
       if (idx >= 0) {
         state.saved.splice(idx, 1);
@@ -1973,7 +2261,7 @@
             <div>
               <p class="font-mono-meta text-[9px] uppercase tracking-[0.18em] mb-1.5" style="color: var(--ink-faint);">Synonyms</p>
               <div class="flex flex-wrap gap-1.5">
-                ${synArr.map(s => `<span class="px-2.5 py-0.5 rounded-full text-[11px] border" style="border-color: var(--border); color: var(--ink-soft);">${escapeHtml(s)}</span>`).join('')}
+                ${synArr.map(s => `<button type="button" data-syn-jump="${escapeHtml(s)}" class="px-2.5 py-0.5 rounded-full text-[11px] border transition hover:opacity-80" style="border-color: var(--accent); color: var(--accent); background: var(--accent-soft);">${escapeHtml(s)} +</button>`).join('')}
               </div>
             </div>
           `;
@@ -1991,6 +2279,51 @@
         html += `</div>`;
         zone.className = 'w-full text-xs';
         zone.innerHTML = html;
+        zone.querySelectorAll('[data-syn-jump]').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            const targetW = btn.getAttribute('data-syn-jump').trim().toLowerCase();
+            if (wordMap[targetW]) {
+              state.tier = wordMap[targetW].tier;
+              state.index = Math.max(0, getCurrentDeck().findIndex(x => x.id === targetW));
+              closeDictModal();
+              renderTierChrome();
+              renderCard('enter-fade');
+              return;
+            }
+            btn.textContent = `${targetW} …`;
+            try {
+              const r = await fetch(`https://api.datamuse.com/words?sp=${encodeURIComponent(targetW)}&md=df&max=1`);
+              const d = await r.json();
+              const item = d && d[0];
+              if (item && item.defs && item.defs[0]) {
+                const pts = item.defs[0].split('\t');
+                const pCode = (pts[0] || '').trim();
+                const defTxt = pts.slice(1).join(' ').trim();
+                let fv = 0;
+                (item.tags || []).forEach(t => { if (t.startsWith('f:')) fv = parseFloat(t.slice(2)); });
+                const newC = {
+                  id: targetW, tier: state.tier, word: targetW,
+                  pos: POS_MAP[pCode] || pCode || 'word', phonetic: '—',
+                  definition: defTxt.charAt(0).toUpperCase() + defTxt.slice(1),
+                  sentence: `They reached for ${targetW} as a sharper alternative in the conversation.`,
+                  highlight: targetW, etymology: 'Followed via synonym rabbit-hole',
+                  source: 'Datamuse', url: `https://www.merriam-webster.com/dictionary/${encodeURIComponent(targetW)}`,
+                  freq: Math.round(fv * 10000) / 10000, isLiveDrawn: true
+                };
+                WORDS.push(newC); wordMap[newC.id] = newC;
+                state.customWords.push(newC); state.deckOrders[state.tier].push(newC.id);
+                persist();
+                state.index = Math.max(0, getCurrentDeck().findIndex(x => x.id === targetW));
+                closeDictModal();
+                renderCard('enter-right');
+                showToast(`Jumped to “${targetW}”`);
+                return;
+              }
+            } catch (_) {}
+            btn.textContent = targetW;
+            showToast('Could not fetch that synonym right now');
+          });
+        });
       } catch (_) {
         const zone = document.getElementById('live-api-zone');
         if (zone) {
@@ -2012,6 +2345,7 @@
     let dragStartX = 0;
     let dragStartY = 0;
     let currentDX = 0;
+    let currentDY = 0;
     let isDragging = false;
     let pointerId = null;
 
@@ -2031,8 +2365,13 @@
       const dx = e.clientX - dragStartX;
       const dy = e.clientY - dragStartY;
 
-      // Ignore mostly-vertical scrolls on mobile
-      if (Math.abs(dy) > Math.abs(dx) * 1.4 && Math.abs(dx) < 18) return;
+      currentDY = dy;
+      if (Math.abs(dy) > Math.abs(dx) * 1.3 && Math.abs(dy) > 20) {
+        const yOpacity = Math.max(0.7, 1 - Math.abs(dy) / 380);
+        activeCard.style.transform = `translateY(${dy * 0.55}px) scale(${1 - Math.abs(dy) / 1800})`;
+        activeCard.style.opacity = String(yOpacity);
+        return;
+      }
 
       currentDX = dx;
       const rot = Math.max(-12, Math.min(12, dx * 0.038));
@@ -2058,9 +2397,33 @@
       peek2.style.transform = 'translateY(14px) scale(0.92) rotate(-2.2deg)';
 
       const threshold = 68;
-      if (currentDX <= -threshold) {
+      const vThreshold = 78;
+      if (Math.abs(currentDY) >= vThreshold && Math.abs(currentDY) > Math.abs(currentDX) * 1.25) {
+        const cur = getCurrentWord();
+        if (currentDY < 0 && cur) {
+          // Swipe UP = Mastered (spaced repetition: pause 7 days)
+          state.mastered[cur.id] = Date.now() + 7 * 24 * 60 * 60 * 1000;
+          persist();
+          haptic(18);
+          showToast(`Mastered “${cur.word}” · resting 7 days`);
+          renderCard('enter-fade');
+        } else if (currentDY > 0 && cur) {
+          // Swipe DOWN = Review again in 3 cards
+          const arr = state.deckOrders[state.tier];
+          const curPos = arr.indexOf(cur.id);
+          if (curPos >= 0 && arr.length > 3) {
+            arr.splice(curPos, 1);
+            arr.splice(Math.min(arr.length, curPos + 3), 0, cur.id);
+          }
+          haptic(12);
+          showToast(`Queued “${cur.word}” for review shortly`);
+          renderCard('enter-right');
+        }
+      } else if (currentDX <= -threshold) {
+        haptic(8);
         goNext();
       } else if (currentDX >= threshold) {
+        haptic(8);
         goPrev();
       } else {
         // Spring back smoothly
@@ -2070,6 +2433,7 @@
         setTimeout(() => { activeCard.style.transition = ''; }, 340);
       }
       currentDX = 0;
+      currentDY = 0;
     }
 
     activeCard.addEventListener('pointerup', finishDrag);
@@ -2112,12 +2476,13 @@
     document.getElementById('dict-backdrop').addEventListener('click', closeDictModal);
 
     window.addEventListener('keydown', (e) => {
-      if (!savedOverlay.classList.contains('hidden') || !dictOverlay.classList.contains('hidden') || !addOverlay.classList.contains('hidden') || !indexOverlay.classList.contains('hidden')) {
+      if (!savedOverlay.classList.contains('hidden') || !dictOverlay.classList.contains('hidden') || !addOverlay.classList.contains('hidden') || !indexOverlay.classList.contains('hidden') || !menuOverlay.classList.contains('hidden')) {
         if (e.key === 'Escape') {
           savedOverlay.classList.add('hidden');
           indexOverlay.classList.add('hidden');
           closeDictModal();
           closeAddModal();
+          closeMenuSheet();
         }
         return;
       }
@@ -2334,6 +2699,136 @@
         }
       });
     }
+
+    // =========================================================================
+    // MENU & FILTER SHEET CONTROLLER
+    // =========================================================================
+    const menuOverlay = document.getElementById('menu-overlay');
+    const menuMatchCount = document.getElementById('menu-match-count');
+    const filterActiveDot = document.getElementById('filter-active-dot');
+    const activeFilterBar = document.getElementById('active-filter-bar');
+    const savedOnlyToggle = document.getElementById('saved-only-toggle');
+
+    function updateFilterIndicators(deck) {
+      const active = hasActiveFilters();
+      if (filterActiveDot) filterActiveDot.classList.toggle('hidden', !active);
+      if (menuMatchCount) menuMatchCount.textContent = `${deck.length} word${deck.length === 1 ? '' : 's'} match`;
+      if (activeFilterBar) {
+        if (!active) {
+          activeFilterBar.classList.add('hidden');
+          activeFilterBar.innerHTML = '';
+        } else {
+          const chips = [];
+          if (state.filters.pos !== 'all') chips.push(state.filters.pos);
+          if (state.filters.freq !== 'all') chips.push(state.filters.freq);
+          if (state.filters.source !== 'all') chips.push(state.filters.source);
+          if (state.filters.savedOnly) chips.push('saved only');
+          activeFilterBar.classList.remove('hidden');
+          activeFilterBar.innerHTML = chips.map(c =>
+            `<span class="font-mono-meta text-[9px] uppercase tracking-[0.14em] px-2 py-0.5 rounded-full" style="background: var(--accent-soft); color: var(--accent);">${escapeHtml(c)}</span>`
+          ).join('');
+        }
+      }
+    }
+
+    function syncMenuChips() {
+      document.querySelectorAll('[data-pos-filter]').forEach(b => b.classList.toggle('active', b.getAttribute('data-pos-filter') === state.filters.pos));
+      document.querySelectorAll('[data-freq-filter]').forEach(b => b.classList.toggle('active', b.getAttribute('data-freq-filter') === state.filters.freq));
+      document.querySelectorAll('[data-source-filter]').forEach(b => b.classList.toggle('active', b.getAttribute('data-source-filter') === state.filters.source));
+      if (savedOnlyToggle) savedOnlyToggle.checked = state.filters.savedOnly;
+      if (menuMatchCount) {
+        const len = getCurrentDeck().length;
+        menuMatchCount.textContent = `${len} word${len === 1 ? '' : 's'} match`;
+      }
+    }
+
+    function applyFilterChange() {
+      state.index = 0;
+      syncMenuChips();
+      renderCard('enter-fade');
+    }
+
+    function resetAllFilters() {
+      state.filters = { pos: 'all', freq: 'all', source: 'all', savedOnly: false };
+      applyFilterChange();
+      showToast('Filters cleared');
+    }
+
+    function openMenuSheet() {
+      syncMenuChips();
+      menuOverlay.classList.remove('hidden');
+      menuOverlay.classList.add('flex');
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    function closeMenuSheet() {
+      menuOverlay.classList.add('hidden');
+      menuOverlay.classList.remove('flex');
+    }
+
+    document.getElementById('menu-btn').addEventListener('click', openMenuSheet);
+    document.getElementById('close-menu-btn').addEventListener('click', closeMenuSheet);
+    document.getElementById('apply-menu-btn').addEventListener('click', closeMenuSheet);
+    document.getElementById('menu-backdrop').addEventListener('click', closeMenuSheet);
+    document.getElementById('reset-filters-btn').addEventListener('click', resetAllFilters);
+
+    document.querySelectorAll('[data-pos-filter]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.filters.pos = btn.getAttribute('data-pos-filter');
+        applyFilterChange();
+      });
+    });
+    document.querySelectorAll('[data-freq-filter]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.filters.freq = btn.getAttribute('data-freq-filter');
+        applyFilterChange();
+      });
+    });
+    document.querySelectorAll('[data-source-filter]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.filters.source = btn.getAttribute('data-source-filter');
+        applyFilterChange();
+      });
+    });
+    if (savedOnlyToggle) {
+      savedOnlyToggle.addEventListener('change', () => {
+        state.filters.savedOnly = savedOnlyToggle.checked;
+        applyFilterChange();
+      });
+    }
+
+    const recallModeToggle = document.getElementById('recall-mode-toggle');
+    const nightModeToggle = document.getElementById('night-mode-toggle');
+    const drawBatchBtn = document.getElementById('draw-batch-btn');
+
+    function applyVisualModes() {
+      document.body.classList.toggle('night-mode', !!state.nightMode);
+      if (nightModeToggle) nightModeToggle.checked = !!state.nightMode;
+      if (recallModeToggle) recallModeToggle.checked = !!state.recallMode;
+    }
+
+    if (recallModeToggle) {
+      recallModeToggle.addEventListener('change', () => {
+        state.recallMode = recallModeToggle.checked;
+        state.revealedIds.clear();
+        persist();
+        renderCard('');
+        showToast(state.recallMode ? 'Recall quiz mode on — tap card to reveal' : 'Recall mode off');
+      });
+    }
+    if (nightModeToggle) {
+      nightModeToggle.addEventListener('change', () => {
+        state.nightMode = nightModeToggle.checked;
+        applyVisualModes();
+        persist();
+        showToast(state.nightMode ? 'Night reading mode on' : 'Daylight palettes restored');
+      });
+    }
+    if (drawBatchBtn) {
+      drawBatchBtn.addEventListener('click', drawBatchOfTen);
+    }
+
+    applyVisualModes();
 
     // Initial render
     renderTierChrome();
