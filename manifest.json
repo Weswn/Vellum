@@ -3,10 +3,14 @@
   "short_name": "Vellum",
   "description": "Aesthetic swipeable vocabulary app across 7 frequency-ranked stages with dictionary-verified words.",
   "start_url": "./index.html",
-  "display": "standalone",
+  "display": "fullscreen",
+  "display_override": [
+    "fullscreen",
+    "standalone"
+  ],
   "orientation": "portrait",
-  "background_color": "#1e2d34",
-  "theme_color": "#1e2d34",
+  "background_color": "#eaf1f3",
+  "theme_color": "#eaf1f3",
   "icons": [
     {
       "src": "./icons/icon-192.png",

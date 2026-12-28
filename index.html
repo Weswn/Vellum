@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta id="meta-theme-color" name="theme-color" content="#eaf1f3" />
   <title>Vellum — Curated Vocabulary Folio</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
@@ -374,7 +375,6 @@
       font-weight: 500;
     }
   </style>
-  <meta name="theme-color" content="#1e2d34" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -396,39 +396,43 @@
   <div class="bg-scrim"></div>
 
   <!-- App Shell -->
-  <div class="relative z-10 flex flex-col min-h-screen max-w-5xl w-full mx-auto px-4 sm:px-6 py-3 sm:py-4">
+  <div class="relative z-10 flex flex-col min-h-[100dvh] max-w-5xl w-full mx-auto px-3 sm:px-6 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))]">
 
-    <!-- Top Header -->
-    <header class="flex items-center justify-between gap-3 mb-3 sm:mb-4">
-      <div class="flex items-center gap-2.5 shrink-0">
-        <div class="w-8 h-8 rounded-full flex items-center justify-center border" style="border-color: var(--border); background: var(--pill-bg);">
-          <span class="font-display font-bold text-lg leading-none" style="color: var(--accent);">V</span>
+    <!-- Top Header (Uncluttered & Mobile-Safe) -->
+    <header class="flex items-center justify-between gap-2 mb-2.5 sm:mb-4">
+      <div class="flex items-center gap-2 shrink-0">
+        <div class="w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center border" style="border-color: var(--border); background: var(--pill-bg);">
+          <span class="font-display font-bold text-base sm:text-lg leading-none" style="color: var(--accent);">V</span>
         </div>
         <div class="leading-tight">
-          <h1 class="font-display text-2xl sm:text-[1.7rem] font-semibold tracking-tight leading-none">Vellum</h1>
+          <h1 class="font-display text-xl sm:text-[1.7rem] font-semibold tracking-tight leading-none">Vellum</h1>
           <p class="hidden sm:block text-[10px] uppercase tracking-[0.22em] font-medium mt-0.5" style="color: var(--ink-faint);">Dictionary-Verified Folio</p>
         </div>
       </div>
 
       <!-- Actions -->
-      <div class="flex items-center gap-2 shrink-0">
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
         <button id="index-btn" type="button" title="Browse full frequency index" aria-label="Open word index"
-          class="icon-btn w-9 h-9 rounded-full flex items-center justify-center">
-          <i data-lucide="search" class="w-4 h-4"></i>
+          class="icon-btn w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center">
+          <i data-lucide="search" class="w-3.5 h-3.5 sm:w-4 sm:h-4"></i>
         </button>
         <button id="add-word-btn" type="button" title="Add word to this stage via dictionary lookup" aria-label="Add word"
-          class="icon-btn w-9 h-9 rounded-full flex items-center justify-center">
-          <i data-lucide="plus" class="w-4 h-4"></i>
+          class="icon-btn w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center">
+          <i data-lucide="plus" class="w-3.5 h-3.5 sm:w-4 sm:h-4"></i>
         </button>
         <button id="shuffle-btn" type="button" title="Shuffle stage deck" aria-label="Shuffle cards"
-          class="icon-btn w-9 h-9 rounded-full flex items-center justify-center">
-          <i data-lucide="shuffle" class="w-4 h-4"></i>
+          class="icon-btn w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center">
+          <i data-lucide="shuffle" class="w-3.5 h-3.5 sm:w-4 sm:h-4"></i>
+        </button>
+        <button id="fullscreen-btn" type="button" title="Toggle full screen" aria-label="Toggle full screen"
+          class="icon-btn w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center">
+          <i data-lucide="maximize-2" class="w-3.5 h-3.5 sm:w-4 sm:h-4"></i>
         </button>
         <button id="saved-btn" type="button" title="Saved words" aria-label="Open saved words"
-          class="icon-btn h-9 px-3.5 rounded-full flex items-center gap-1.5 text-xs font-medium">
+          class="icon-btn h-8 sm:h-9 px-2.5 sm:px-3.5 rounded-full flex items-center gap-1 sm:gap-1.5 text-xs font-medium">
           <i data-lucide="bookmark" class="w-3.5 h-3.5"></i>
-          <span>Saved</span>
-          <span id="saved-count" class="font-mono-meta text-[11px] px-1.5 py-0.5 rounded-full" style="background: var(--accent-soft); color: var(--accent);">0</span>
+          <span class="hidden sm:inline">Saved</span>
+          <span id="saved-count" class="font-mono-meta text-[10px] sm:text-[11px] px-1.5 py-0.5 rounded-full leading-none" style="background: var(--accent-soft); color: var(--accent);">0</span>
         </button>
       </div>
     </header>
@@ -485,13 +489,13 @@
         </button>
 
         <!-- Card Stack Container -->
-        <div class="relative w-full max-w-[460px] min-h-[420px] sm:min-h-[435px] flex items-center justify-center">
+        <div class="relative w-full max-w-[460px] min-h-[395px] sm:min-h-[435px] flex items-center justify-center">
           <!-- Peeking background cards -->
           <div id="peek-back-2" class="word-card-peek absolute inset-0 rounded-[28px]" style="transform: translateY(14px) scale(0.92) rotate(-2.2deg); opacity: 0.45;"></div>
           <div id="peek-back-1" class="word-card-peek absolute inset-0 rounded-[28px]" style="transform: translateY(7px) scale(0.96) rotate(1.3deg); opacity: 0.72;"></div>
 
           <!-- Active Swipeable Word Page -->
-          <article id="active-card" class="word-card relative z-10 w-full min-h-[420px] sm:min-h-[435px] rounded-[28px] p-5 sm:p-6 flex flex-col justify-between">
+          <article id="active-card" class="word-card relative z-10 w-full min-h-[395px] sm:min-h-[435px] rounded-[26px] sm:rounded-[28px] p-4 sm:p-6 flex flex-col justify-between">
             <!-- Populated dynamically -->
           </article>
         </div>
@@ -1508,8 +1512,14 @@
     // =========================================================================
     // RENDER FUNCTIONS
     // =========================================================================
+    const STAGE_THEME_COLORS = {
+      1: '#eaf1f3', 2: '#f1e6dc', 3: '#e3ecea', 4: '#efe9dc',
+      5: '#1b241e', 6: '#16162a', 7: '#140a17'
+    };
     function renderTierChrome() {
       document.body.setAttribute('data-tier', String(state.tier));
+      const metaTheme = document.getElementById('meta-theme-color');
+      if (metaTheme) metaTheme.setAttribute('content', STAGE_THEME_COLORS[state.tier] || '#eaf1f3');
       const meta = TIER_META[state.tier];
       tierCaption.textContent = meta.subtitle;
 
@@ -1544,31 +1554,30 @@
       }
 
       activeCard.innerHTML = `
-        <!-- Top Metadata Row -->
-        <div class="flex items-center justify-between gap-2">
-          <div class="flex items-center gap-2 min-w-0">
-            <span class="font-mono-meta text-[10px] uppercase tracking-[0.18em] px-2.5 py-1 rounded-full font-medium shrink-0"
-              style="background: var(--accent-soft); color: var(--accent);">
-              Stage ${meta.roman} · ${meta.name}
-            </span>
-            ${renderFreqBars(entry.freq)}
-          </div>
+        <!-- Top Metadata Row (Zero-Overlap Mobile Layout) -->
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <span class="font-mono-meta text-[10px] uppercase tracking-[0.15em] px-2.5 py-1 rounded-full font-medium whitespace-nowrap"
+            style="background: var(--accent-soft); color: var(--accent);">
+            Stage ${meta.roman} · ${meta.name}
+          </span>
 
           <a href="${escapeHtml(entry.url)}" target="_blank" rel="noopener noreferrer"
-            class="inline-flex items-center gap-1 text-[10px] font-mono-meta px-2.5 py-1 rounded-full border shrink-0 transition hover:opacity-80"
+            class="inline-flex items-center gap-1 text-[10px] font-mono-meta px-2.5 py-1 rounded-full border whitespace-nowrap transition hover:opacity-80"
             style="border-color: var(--border); color: var(--ink-soft);"
             title="Open official ${escapeHtml(entry.source)} entry">
-            <i data-lucide="badge-check" class="w-3 h-3" style="color: var(--accent);"></i>
+            <i data-lucide="badge-check" class="w-3 h-3 shrink-0" style="color: var(--accent);"></i>
             <span>${escapeHtml(entry.source)}</span>
           </a>
         </div>
 
         <!-- Center Word + Definition + Sentence -->
-        <div class="my-auto py-3 text-center flex flex-col items-center">
-          <div class="flex items-center justify-center gap-2.5 mb-2">
+        <div class="my-auto py-2.5 sm:py-3 text-center flex flex-col items-center">
+          <div class="flex items-center justify-center flex-wrap gap-x-2 gap-y-1 mb-2">
             <span class="font-mono-meta text-[11px] uppercase tracking-[0.16em]" style="color: var(--ink-faint);">${escapeHtml(entry.pos)}</span>
             <span class="w-1 h-1 rounded-full" style="background: var(--accent);"></span>
             <span class="font-mono-meta text-[11px]" style="color: var(--ink-faint);">${escapeHtml(entry.phonetic)}</span>
+            <span class="w-1 h-1 rounded-full hidden sm:inline-block" style="background: var(--accent);"></span>
+            <span class="inline-flex items-center">${renderFreqBars(entry.freq)}</span>
           </div>
 
           <h2 class="word-title font-display font-semibold ${sizeClass} mb-2.5 px-1">
@@ -2309,10 +2318,26 @@
       renderIndexDrawer();
     });
 
+    const fullscreenBtn = document.getElementById('fullscreen-btn');
+    if (fullscreenBtn) {
+      fullscreenBtn.addEventListener('click', () => {
+        try {
+          if (!document.fullscreenElement) {
+            document.documentElement.requestFullscreen().catch(() => {
+              showToast('Tip: Android hides bars automatically when installed');
+            });
+          } else {
+            document.exitFullscreen().catch(() => {});
+          }
+        } catch (_) {
+          showToast('Fullscreen unavailable on this browser');
+        }
+      });
+    }
+
     // Initial render
     renderTierChrome();
     renderCard('enter-fade');
-    // Register offline service worker (for standalone Android PWA install)
     if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('./sw.js').catch(() => {});
