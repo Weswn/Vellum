@@ -15,6 +15,7 @@
       --bg-base: #eaf1f3;
       --scrim: rgba(238, 245, 248, 0.32);
       --surface: rgba(252, 254, 255, 0.9);
+      --surface-solid: rgba(250, 253, 255, 0.97);
       --surface-muted: rgba(232, 241, 244, 0.72);
       --surface-peek: rgba(242, 248, 250, 0.65);
       --ink: #1e2d34;
@@ -35,6 +36,7 @@
       --bg-base: #f1e6dc;
       --scrim: rgba(246, 236, 226, 0.34);
       --surface: rgba(254, 250, 245, 0.9);
+      --surface-solid: rgba(253, 248, 242, 0.97);
       --surface-muted: rgba(242, 230, 219, 0.72);
       --surface-peek: rgba(249, 241, 232, 0.65);
       --ink: #342620;
@@ -55,6 +57,7 @@
       --bg-base: #e3ecea;
       --scrim: rgba(230, 240, 238, 0.32);
       --surface: rgba(249, 252, 251, 0.88);
+      --surface-solid: rgba(246, 251, 250, 0.97);
       --surface-muted: rgba(224, 237, 234, 0.72);
       --surface-peek: rgba(238, 246, 244, 0.64);
       --ink: #1e3130;
@@ -75,6 +78,7 @@
       --bg-base: #efe9dc;
       --scrim: rgba(244, 238, 226, 0.35);
       --surface: rgba(253, 250, 244, 0.9);
+      --surface-solid: rgba(251, 248, 241, 0.97);
       --surface-muted: rgba(240, 234, 220, 0.72);
       --surface-peek: rgba(247, 242, 231, 0.65);
       --ink: #22261c;
@@ -95,6 +99,7 @@
       --bg-base: #1b241e;
       --scrim: rgba(12, 18, 14, 0.36);
       --surface: rgba(20, 29, 24, 0.84);
+      --surface-solid: rgba(22, 31, 26, 0.96);
       --surface-muted: rgba(31, 44, 36, 0.68);
       --surface-peek: rgba(20, 29, 24, 0.52);
       --ink: #f3efe6;
@@ -115,6 +120,7 @@
       --bg-base: #16162a;
       --scrim: rgba(12, 12, 26, 0.38);
       --surface: rgba(20, 20, 38, 0.82);
+      --surface-solid: rgba(22, 22, 40, 0.96);
       --surface-muted: rgba(34, 33, 58, 0.65);
       --surface-peek: rgba(20, 20, 38, 0.48);
       --ink: #f4f1fa;
@@ -135,6 +141,7 @@
       --bg-base: #140a17;
       --scrim: rgba(14, 7, 17, 0.42);
       --surface: rgba(24, 13, 28, 0.85);
+      --surface-solid: rgba(26, 15, 31, 0.96);
       --surface-muted: rgba(42, 22, 48, 0.64);
       --surface-peek: rgba(24, 13, 28, 0.5);
       --ink: #f7efe6;
@@ -202,9 +209,9 @@
       transition: background 0.5s ease;
     }
 
-    /* Card stack stage (clean 2D GPU layering, zero z-clipping) */
+    /* Card stack stage */
     .card-stack-stage {
-      isolation: isolate;
+      position: relative;
     }
 
     /* Glass word page card */
@@ -213,8 +220,8 @@
       background: var(--surface);
       border: 1px solid var(--border);
       box-shadow: var(--shadow-card);
-      backdrop-filter: blur(22px) saturate(130%);
-      -webkit-backdrop-filter: blur(22px) saturate(130%);
+      backdrop-filter: blur(14px) saturate(120%);
+      -webkit-backdrop-filter: blur(14px) saturate(120%);
       transition: background 0.45s ease, border-color 0.2s ease, box-shadow 0.2s ease;
       touch-action: none;
       user-select: none;
@@ -233,11 +240,15 @@
     .word-card.swipe-ready {
       border-color: var(--accent);
     }
+    /* Flying/incoming overlays avoid stacked backdrop-filter so mobile GPUs never drop text tiles */
     .word-card-outgoing,
     .word-card-incoming {
       position: absolute !important;
       z-index: 25 !important;
       margin: 0 !important;
+      background: var(--surface-solid) !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
       pointer-events: none !important;
       transition: none !important;
       will-change: transform, opacity;
@@ -247,13 +258,12 @@
       background: var(--surface-peek);
       border: 1px solid var(--border);
       transform: translate3d(0, 0, 0);
-      will-change: transform, opacity;
       transition: background 0.4s ease, border-color 0.4s ease;
       pointer-events: none;
       overflow: hidden;
     }
     .word-card-peek-live {
-      background: var(--surface);
+      background: var(--surface-solid);
       box-shadow: var(--shadow-card);
     }
 
@@ -413,6 +423,7 @@
       --bg-base: #14181a;
       --scrim: rgba(12, 16, 18, 0.72);
       --surface: rgba(24, 30, 34, 0.9);
+      --surface-solid: rgba(24, 30, 34, 0.97);
       --surface-muted: rgba(34, 42, 47, 0.75);
       --surface-peek: rgba(22, 27, 30, 0.6);
       --ink: #f0ece4;
@@ -613,8 +624,8 @@
             <!-- Populated dynamically -->
           </article>
 
-          <!-- Incoming Previous Word Page (slides in smoothly from the left on backward swipe) -->
-          <div id="incoming-prev-card" aria-hidden="true" class="word-card word-card-incoming hidden rounded-[26px] sm:rounded-[28px] p-4 sm:p-6 flex flex-col justify-between"></div>
+          <!-- Incoming Previous Word Page (pre-rasterized off-left, slides in on backward swipe) -->
+          <div id="incoming-prev-card" aria-hidden="true" class="word-card word-card-incoming rounded-[26px] sm:rounded-[28px] p-4 sm:p-6 flex flex-col justify-between" style="inset: 0; visibility: hidden; opacity: 0; transform: translate3d(-110%, 0, 0);"></div>
         </div>
 
         <!-- Desktop Next Arrow -->
@@ -904,7 +915,7 @@
       <div class="px-6 py-4 border-t flex items-center justify-between gap-3" style="border-color: var(--border);">
         <div class="flex items-center gap-2">
           <span id="menu-match-count" class="font-mono-meta text-[11px]" style="color: var(--ink-faint);">60 words match</span>
-          <span class="font-mono-meta text-[10px] opacity-55" style="color: var(--ink-faint);">· v14</span>
+          <span class="font-mono-meta text-[10px] opacity-55" style="color: var(--ink-faint);">· v15</span>
         </div>
         <div class="flex items-center gap-2">
           <button id="reset-filters-btn" type="button" class="text-xs underline px-2 py-1" style="color: var(--ink-soft);">Reset</button>
@@ -1887,6 +1898,9 @@
         document.getElementById('empty-reset-btn')?.addEventListener('click', resetAllFilters);
         peek1.innerHTML = '';
         peekPreviewKey = '';
+        hideIncomingPrevCard();
+        if (incomingPrevCard) incomingPrevCard.innerHTML = '';
+        incomingPrevKey = '';
         progressLabel.textContent = '#00 · 0';
         seenLabel.textContent = '0 match';
         if (window.lucide) window.lucide.createIcons();
@@ -2051,6 +2065,7 @@
 
       renderPagination(deck);
       renderPeekPreview('next');
+      prepareIncomingPrevCard();
       if (state.hasSwiped) swipeHint.style.opacity = '0.45';
       if (window.lucide && window.lucide.createIcons) {
         window.lucide.createIcons({ root: activeCard });
@@ -2622,9 +2637,14 @@
       peek1.innerHTML = buildPreviewCardHtml(entry);
     }
 
-    function ensureIncomingPrevCard() {
+    function prepareIncomingPrevCard() {
       const deck = getCurrentDeck();
-      if (!incomingPrevCard || deck.length <= 1) return false;
+      if (!incomingPrevCard || deck.length <= 1) {
+        if (incomingPrevCard) incomingPrevCard.innerHTML = '';
+        incomingPrevKey = '';
+        hideIncomingPrevCard();
+        return false;
+      }
       const prevIdx = (state.index - 1 + deck.length) % deck.length;
       const entry = deck[prevIdx];
       if (!entry) return false;
@@ -2635,13 +2655,19 @@
         incomingPrevKey = key;
         incomingPrevCard.innerHTML = buildPreviewCardHtml(entry);
       }
+      return true;
+    }
+
+    function ensureIncomingPrevCard() {
+      if (!prepareIncomingPrevCard()) return false;
       if (!incomingPrevVisible) {
+        incomingPrevCard.style.inset = 'auto';
         incomingPrevCard.style.left = `${activeCard.offsetLeft}px`;
         incomingPrevCard.style.top = `${activeCard.offsetTop}px`;
         incomingPrevCard.style.width = `${activeCard.offsetWidth}px`;
         incomingPrevCard.style.height = `${activeCard.offsetHeight}px`;
         incomingPrevCard.style.minHeight = '0';
-        incomingPrevCard.classList.remove('hidden');
+        incomingPrevCard.style.visibility = 'visible';
         incomingPrevVisible = true;
       }
       return true;
@@ -2649,10 +2675,10 @@
 
     function hideIncomingPrevCard() {
       if (!incomingPrevCard || !incomingPrevVisible) return;
-      incomingPrevCard.classList.add('hidden');
+      incomingPrevCard.style.visibility = 'hidden';
+      incomingPrevCard.style.opacity = '0';
+      incomingPrevCard.style.transform = 'translate3d(-110%, 0, 0)';
       incomingPrevCard.classList.remove('swipe-ready');
-      incomingPrevCard.style.transform = '';
-      incomingPrevCard.style.opacity = '';
       incomingPrevVisible = false;
     }
 
@@ -2942,8 +2968,7 @@
 
     function launchOutgoingGhost(dir, startX, startY, vx, vy) {
       if (!cardStack) return;
-      const existing = cardStack.querySelectorAll('.word-card-outgoing');
-      if (existing.length >= 2) existing[0].remove();
+      cardStack.querySelectorAll('.word-card-outgoing').forEach(el => el.remove());
 
       // Lock exact untransformed layout box BEFORE renderCard mutates activeCard height
       const boxLeft = activeCard.offsetLeft;
@@ -3068,7 +3093,13 @@
       if (!getCurrentDeck().length) return false;
       if (targetEl && targetEl.closest('button, a, input, textarea, select')) return false;
 
+      const interruptedPromote = !!promoteRaf;
       cancelAllSprings();
+      if (interruptedPromote) {
+        activeCard.style.transform = '';
+        activeCard.style.opacity = '';
+        applyPeekPose(0, 0);
+      }
       activeInputKind = kind;
       pointerActive = true;
       pointerId = id;
