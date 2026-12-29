@@ -240,11 +240,11 @@
     .word-card.swipe-ready {
       border-color: var(--accent);
     }
-    /* Flying/incoming overlays avoid stacked backdrop-filter so mobile GPUs never drop text tiles */
-    .word-card-outgoing,
+    /* Pre-rasterized incoming previous card: rests visibly behind stack (z:0) so GPU keeps its text cached, flips to z:25 on backward swipe */
     .word-card-incoming {
       position: absolute !important;
-      z-index: 25 !important;
+      inset: 0 !important;
+      z-index: 0 !important;
       margin: 0 !important;
       background: var(--surface-solid) !important;
       backdrop-filter: none !important;
@@ -253,6 +253,9 @@
       transition: none !important;
       will-change: transform, opacity;
       overflow: hidden;
+    }
+    .word-card-incoming.is-sliding {
+      z-index: 25 !important;
     }
     .word-card-peek {
       background: var(--surface-peek);
@@ -615,17 +618,17 @@
 
         <!-- Card Stack Container -->
         <div id="card-stack" class="card-stack-stage relative w-full max-w-[460px] min-h-[395px] sm:min-h-[435px] flex items-center justify-center">
+          <!-- Incoming Previous Word Page (always visible & pre-rasterized behind stack at z:0; flips to z:25 on backward swipe) -->
+          <div id="incoming-prev-card" aria-hidden="true" class="word-card word-card-incoming rounded-[26px] sm:rounded-[28px] p-4 sm:p-6 flex flex-col justify-between" style="transform: translate3d(0, 4px, 0) scale(0.90); opacity: 1;"></div>
+
           <!-- Peeking background cards -->
-          <div id="peek-back-2" aria-hidden="true" class="word-card-peek absolute inset-0 rounded-[26px] sm:rounded-[28px]" style="transform: translate3d(0, 15px, 0) scale(0.92) rotate(-1.8deg); opacity: 0.45;"></div>
-          <div id="peek-back-1" aria-hidden="true" class="word-card-peek word-card-peek-live absolute inset-0 rounded-[26px] sm:rounded-[28px] p-4 sm:p-6 flex flex-col justify-between" style="transform: translate3d(0, 7px, 0) scale(0.96) rotate(1deg); opacity: 0.78;"></div>
+          <div id="peek-back-2" aria-hidden="true" class="word-card-peek absolute inset-0 rounded-[26px] sm:rounded-[28px]" style="z-index: 1; transform: translate3d(0, 15px, 0) scale(0.92) rotate(-1.8deg); opacity: 0.45;"></div>
+          <div id="peek-back-1" aria-hidden="true" class="word-card-peek word-card-peek-live absolute inset-0 rounded-[26px] sm:rounded-[28px] p-4 sm:p-6 flex flex-col justify-between" style="z-index: 2; transform: translate3d(0, 7px, 0) scale(0.96) rotate(1deg); opacity: 0.78;"></div>
 
           <!-- Active Swipeable Word Page -->
           <article id="active-card" class="word-card relative z-10 w-full min-h-[395px] sm:min-h-[435px] rounded-[26px] sm:rounded-[28px] p-4 sm:p-6 flex flex-col justify-between">
             <!-- Populated dynamically -->
           </article>
-
-          <!-- Incoming Previous Word Page (pre-rasterized off-left, slides in on backward swipe) -->
-          <div id="incoming-prev-card" aria-hidden="true" class="word-card word-card-incoming rounded-[26px] sm:rounded-[28px] p-4 sm:p-6 flex flex-col justify-between" style="inset: 0; visibility: hidden; opacity: 0; transform: translate3d(-110%, 0, 0);"></div>
         </div>
 
         <!-- Desktop Next Arrow -->
@@ -915,7 +918,7 @@
       <div class="px-6 py-4 border-t flex items-center justify-between gap-3" style="border-color: var(--border);">
         <div class="flex items-center gap-2">
           <span id="menu-match-count" class="font-mono-meta text-[11px]" style="color: var(--ink-faint);">60 words match</span>
-          <span class="font-mono-meta text-[10px] opacity-55" style="color: var(--ink-faint);">· v16</span>
+          <span class="font-mono-meta text-[10px] opacity-55" style="color: var(--ink-faint);">· v17</span>
         </div>
         <div class="flex items-center gap-2">
           <button id="reset-filters-btn" type="button" class="text-xs underline px-2 py-1" style="color: var(--ink-soft);">Reset</button>
@@ -2662,13 +2665,7 @@
     function ensureIncomingPrevCard() {
       if (!prepareIncomingPrevCard()) return false;
       if (!incomingPrevVisible) {
-        incomingPrevCard.style.inset = 'auto';
-        incomingPrevCard.style.left = `${activeCard.offsetLeft}px`;
-        incomingPrevCard.style.top = `${activeCard.offsetTop}px`;
-        incomingPrevCard.style.width = `${activeCard.offsetWidth}px`;
-        incomingPrevCard.style.height = `${activeCard.offsetHeight}px`;
-        incomingPrevCard.style.minHeight = '0';
-        incomingPrevCard.style.visibility = 'visible';
+        incomingPrevCard.classList.add('is-sliding');
         incomingPrevVisible = true;
       }
       return true;
@@ -2676,10 +2673,9 @@
 
     function hideIncomingPrevCard() {
       if (!incomingPrevCard || !incomingPrevVisible) return;
-      incomingPrevCard.style.visibility = 'hidden';
-      incomingPrevCard.style.opacity = '0';
-      incomingPrevCard.style.transform = 'translate3d(-110%, 0, 0)';
-      incomingPrevCard.classList.remove('swipe-ready');
+      incomingPrevCard.classList.remove('is-sliding', 'swipe-ready');
+      incomingPrevCard.style.transform = 'translate3d(0, 4px, 0) scale(0.90)';
+      incomingPrevCard.style.opacity = '1';
       incomingPrevVisible = false;
     }
 
@@ -2988,11 +2984,11 @@
       const finish = () => {
         if (promoteRaf) { cancelAnimationFrame(promoteRaf); promoteRaf = null; }
         clearDragStamps();
+        hideIncomingPrevCard();
         activeCard.style.transform = '';
         activeCard.style.opacity = '';
         applyPeekPose(0, 0);
         goPrev('');
-        hideIncomingPrevCard();
       };
 
       if (prefersReducedMotion()) {
