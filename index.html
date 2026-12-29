@@ -201,31 +201,82 @@
       transition: background 0.5s ease;
     }
 
+    /* Card stack stage with subtle 3D depth */
+    .card-stack-stage {
+      perspective: 1100px;
+      transform-style: preserve-3d;
+    }
+
     /* Glass word page card */
     .word-card {
+      position: relative;
       background: var(--surface);
       border: 1px solid var(--border);
       box-shadow: var(--shadow-card);
       backdrop-filter: blur(22px) saturate(130%);
       -webkit-backdrop-filter: blur(22px) saturate(130%);
-      transition: background 0.45s ease, border-color 0.45s ease, box-shadow 0.45s ease;
-      touch-action: pan-y;
+      transition: background 0.45s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+      touch-action: none;
       user-select: none;
       -webkit-user-select: none;
       cursor: grab;
       will-change: transform, opacity;
+      transform-origin: 50% 58%;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      overflow: hidden;
+    }
+    .word-card::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+      z-index: 20;
+      opacity: var(--sheen-o, 0);
+      background: radial-gradient(
+        circle at var(--sheen-x, 50%) var(--sheen-y, 35%),
+        rgba(255, 255, 255, 0.22) 0%,
+        rgba(255, 255, 255, 0.06) 34%,
+        transparent 68%
+      );
+      transition: opacity 0.22s ease;
     }
     .word-card.dragging {
       cursor: grabbing;
+      transition: border-color 0.16s ease, box-shadow 0.16s ease !important;
+      box-shadow:
+        0 38px 82px -18px rgba(0, 0, 0, 0.28),
+        0 10px 26px -8px rgba(0, 0, 0, 0.14);
+    }
+    .word-card.dragging::after {
+      transition: none;
+    }
+    .word-card.browse-ready {
+      border-color: var(--accent);
+      box-shadow:
+        0 38px 82px -18px rgba(0, 0, 0, 0.28),
+        0 0 0 1.5px var(--accent);
+    }
+    .word-card-outgoing {
+      position: absolute !important;
+      inset: 0 !important;
+      z-index: 25 !important;
+      pointer-events: none;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
       transition: none !important;
+      will-change: transform, opacity;
     }
     .word-card-peek {
       background: var(--surface-peek);
       border: 1px solid var(--border);
       transform: translate3d(0, 0, 0);
       will-change: transform, opacity;
-      transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease, background 0.4s ease;
+      transition: background 0.4s ease, border-color 0.4s ease;
       pointer-events: none;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
     }
 
     /* Dynamic subtle word highlight in sentence */
@@ -422,7 +473,7 @@
       color: var(--accent);
       cursor: pointer;
     }
-    /* Sort-mode drag stamps & tints */
+    /* Sort-mode & Browse-mode drag stamps & tints */
     .drag-stamp {
       position: absolute;
       top: 18px;
@@ -436,27 +487,48 @@
       opacity: 0;
       pointer-events: none;
       z-index: 30;
-      transition: opacity 0.12s ease, transform 0.12s ease;
+      will-change: transform, opacity;
     }
     .drag-stamp.known {
       left: 18px;
       color: #166534;
-      background: rgba(220, 252, 231, 0.92);
+      background: rgba(220, 252, 231, 0.94);
       border: 1.5px solid #22c55e;
-      transform: rotate(-8deg) scale(0.92);
+      transform: rotate(-8deg) scale(0.9);
     }
     .drag-stamp.again {
       right: 18px;
       color: #92400e;
-      background: rgba(254, 243, 199, 0.92);
+      background: rgba(254, 243, 199, 0.94);
       border: 1.5px solid #f59e0b;
-      transform: rotate(8deg) scale(0.92);
+      transform: rotate(8deg) scale(0.9);
+    }
+    .drag-stamp.browse-next {
+      right: 18px;
+      color: var(--pill-active-ink);
+      background: var(--pill-active-bg);
+      border: 1px solid var(--border);
+      font-size: 10px;
+      letter-spacing: 0.14em;
+      transform: rotate(4deg) scale(0.9);
+    }
+    .drag-stamp.browse-prev {
+      left: 18px;
+      color: var(--pill-active-ink);
+      background: var(--pill-active-bg);
+      border: 1px solid var(--border);
+      font-size: 10px;
+      letter-spacing: 0.14em;
+      transform: rotate(-4deg) scale(0.9);
     }
     .word-card.tint-known {
-      box-shadow: 0 28px 65px -20px rgba(34, 197, 94, 0.38), 0 0 0 2px rgba(34, 197, 94, 0.55) !important;
+      box-shadow: 0 34px 76px -18px rgba(34, 197, 94, 0.4), 0 0 0 2px rgba(34, 197, 94, 0.6) !important;
     }
     .word-card.tint-again {
-      box-shadow: 0 28px 65px -20px rgba(245, 158, 11, 0.38), 0 0 0 2px rgba(245, 158, 11, 0.55) !important;
+      box-shadow: 0 34px 76px -18px rgba(245, 158, 11, 0.4), 0 0 0 2px rgba(245, 158, 11, 0.6) !important;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .enter-right, .enter-left, .enter-fade { animation-duration: 0.01ms !important; }
     }
   </style>
   <meta name="mobile-web-app-capable" content="yes" />
@@ -571,10 +643,10 @@
         </button>
 
         <!-- Card Stack Container -->
-        <div class="relative w-full max-w-[460px] min-h-[395px] sm:min-h-[435px] flex items-center justify-center">
+        <div id="card-stack" class="card-stack-stage relative w-full max-w-[460px] min-h-[395px] sm:min-h-[435px] flex items-center justify-center">
           <!-- Peeking background cards -->
-          <div id="peek-back-2" class="word-card-peek absolute inset-0 rounded-[28px]" style="transform: translateY(14px) scale(0.92) rotate(-2.2deg); opacity: 0.45;"></div>
-          <div id="peek-back-1" class="word-card-peek absolute inset-0 rounded-[28px]" style="transform: translateY(7px) scale(0.96) rotate(1.3deg); opacity: 0.72;"></div>
+          <div id="peek-back-2" class="word-card-peek absolute inset-0 rounded-[28px]" style="transform: translate3d(0, 16px, 0) scale(0.915) rotate(-2.2deg); opacity: 0.45;"></div>
+          <div id="peek-back-1" class="word-card-peek absolute inset-0 rounded-[28px]" style="transform: translate3d(0, 8px, 0) scale(0.958) rotate(1.3deg); opacity: 0.74;"></div>
 
           <!-- Active Swipeable Word Page -->
           <article id="active-card" class="word-card relative z-10 w-full min-h-[395px] sm:min-h-[435px] rounded-[26px] sm:rounded-[28px] p-4 sm:p-6 flex flex-col justify-between">
@@ -1682,6 +1754,7 @@
     // =========================================================================
     // DOM REFERENCES
     // =========================================================================
+    const cardStack = document.getElementById('card-stack');
     const activeCard = document.getElementById('active-card');
     const peek1 = document.getElementById('peek-back-1');
     const peek2 = document.getElementById('peek-back-2');
@@ -1801,16 +1874,16 @@
       });
     }
 
-    function markMastered(entry) {
+    function markMastered(entry, animClass = 'enter-right') {
       if (!entry) return;
       state.mastered[entry.id] = Date.now() + 7 * 24 * 60 * 60 * 1000;
       persist();
       haptic(16);
       showToast(`Mastered “${entry.word}” · resting 7 days`);
-      renderCard('enter-right');
+      renderCard(animClass);
     }
 
-    function queueReviewSoon(entry) {
+    function queueReviewSoon(entry, animClass = 'enter-left') {
       if (!entry) return;
       const arr = state.deckOrders[state.tier];
       const curPos = arr.indexOf(entry.id);
@@ -1820,13 +1893,13 @@
       }
       haptic(12);
       showToast(`Queued “${entry.word}” for review shortly`);
-      renderCard('enter-left');
+      renderCard(animClass);
     }
 
     function updateSwipeHintText() {
       const el = document.getElementById('stream-status-text');
       if (!el) return;
-      el.textContent = state.sortMode ? '← Again · → Known (arrows browse)' : 'Swipe ←/→ to browse';
+      el.textContent = state.sortMode ? '← Again · → Known (arrows browse)' : 'Drag or swipe ←/→ to browse';
     }
 
     function renderCard(animClass = '') {
@@ -1860,19 +1933,22 @@
       // Update saved count badge
       savedCount.textContent = String(state.saved.length);
 
-      // Reset transform before entrance
+      // Reset transform & drag visual state before entrance
       activeCard.style.transform = '';
       activeCard.style.opacity = '';
-      activeCard.classList.remove('enter-right', 'enter-left', 'enter-fade', 'tint-known', 'tint-again');
-      if (animClass) {
+      activeCard.style.setProperty('--sheen-o', '0');
+      activeCard.classList.remove('enter-right', 'enter-left', 'enter-fade', 'tint-known', 'tint-again', 'browse-ready');
+      if (animClass && animClass !== 'stack-promote') {
         void activeCard.offsetWidth;
         activeCard.classList.add(animClass);
       }
 
       activeCard.innerHTML = `
-        <!-- Live Sort-Mode Stamps -->
+        <!-- Live Drag Stamps (Sort Mode & Browse Mode) -->
         <span id="stamp-known" class="drag-stamp known">Known</span>
         <span id="stamp-again" class="drag-stamp again">Again</span>
+        <span id="stamp-next" class="drag-stamp browse-next">Next →</span>
+        <span id="stamp-prev" class="drag-stamp browse-prev">← Prev</span>
 
         <!-- Top Metadata Row (Zero-Overlap Mobile Layout) -->
         <div class="flex items-center justify-between gap-2 flex-wrap">
@@ -1970,6 +2046,7 @@
       // Wire card action buttons
       activeCard.querySelectorAll('[data-action="reveal"]').forEach(el => {
         el.addEventListener('click', (e) => {
+          if (performance.now() < suppressClickUntil) return;
           if (state.recallMode && !state.revealedIds.has(entry.id)) {
             e.stopPropagation();
             state.revealedIds.add(entry.id);
@@ -1984,7 +2061,8 @@
       });
       activeCard.querySelector('[data-action="master"]')?.addEventListener('click', (e) => {
         e.stopPropagation();
-        markMastered(entry);
+        activeCard.classList.add('tint-known');
+        commitCardTransition(1, () => markMastered(entry, 'stack-promote'));
       });
       activeCard.querySelector('[data-action="copy"]')?.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -2008,6 +2086,9 @@
       if (state.hasSwiped) swipeHint.style.opacity = '0.45';
       if (window.lucide && window.lucide.createIcons) {
         window.lucide.createIcons({ root: activeCard });
+      }
+      if (animClass === 'stack-promote') {
+        startPromoteSpring(lastCommitProgress);
       }
     }
 
@@ -2173,8 +2254,9 @@
       showToast(added > 0 ? `Added ${added} fresh words to Stage ${TIER_META[state.tier].roman}!` : 'Check internet connection to draw more');
     }
 
-    async function goNext() {
+    async function goNext(animClass = 'enter-right') {
       const deck = getCurrentDeck();
+      if (!deck.length) return;
       state.hasSwiped = true;
 
       // Silently pre-fetch next verified word whenever within 3 cards of the end
@@ -2184,27 +2266,28 @@
 
       if (state.index + 1 < deck.length) {
         state.index += 1;
-        renderCard('enter-right');
+        renderCard(animClass);
       } else {
         // User finished current stack — immediately draw a fresh dictionary word!
         showToast('Drawing a fresh verified word…');
         const newCard = await ensureMoreWordsAhead(state.tier, true);
         if (newCard) {
           state.index = getCurrentDeck().length - 1;
-          renderCard('enter-right');
+          renderCard(animClass);
         } else {
           state.index = 0;
-          renderCard('enter-right');
+          renderCard(animClass);
           showToast('Looped back — connect online for infinite words');
         }
       }
     }
 
-    function goPrev() {
+    function goPrev(animClass = 'enter-left') {
       const deck = getCurrentDeck();
+      if (!deck.length) return;
       state.index = (state.index - 1 + deck.length) % deck.length;
       state.hasSwiped = true;
-      renderCard('enter-left');
+      renderCard(animClass);
     }
 
     function switchTier(tierNum) {
@@ -2436,147 +2519,464 @@
     }
 
     // =========================================================================
-    // VELOCITY-AWARE 60/120FPS SWIPE ENGINE (rAF-throttled + smooth fly-out)
+    // 2D ELASTIC DRAG + DAMPED SPRING PHYSICS + STACK PROMOTION ENGINE
     // =========================================================================
+    const prefersReducedMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+    // Smooth C1-continuous rubber-band curve: 1:1 inside linearZone, asymptotically bounded by maxExtent
+    function rubberBand(delta, linearZone, maxExtent) {
+      const abs = Math.abs(delta);
+      if (abs <= linearZone) return delta;
+      const range = Math.max(1, maxExtent - linearZone);
+      return Math.sign(delta) * (linearZone + range * Math.tanh((abs - linearZone) / range));
+    }
+
+    function getDragBounds() {
+      const cardW = activeCard.offsetWidth || 340;
+      const commitThreshold = clamp(cardW * 0.22, 62, 88);
+      const linearZoneX = commitThreshold * 0.92;
+      const maxExtentX = clamp(window.innerWidth * 0.44, 148, 210);
+      return { commitThreshold, linearZoneX, maxExtentX, linearZoneY: 12, maxExtentY: 46 };
+    }
+
+    let cardX = 0;
+    let cardY = 0;
+    let cardVx = 0;
+    let cardVy = 0;
+    let originX = 0;
+    let originY = 0;
     let dragStartX = 0;
     let dragStartY = 0;
-    let dragStartTime = 0;
-    let currentDX = 0;
-    let isDragging = false;
-    let isAnimatingOut = false;
+    let grabRelY = 0;
+    let pointerActive = false;
+    let dragEngaged = false;
     let pointerId = null;
     let dragRaf = null;
-    let latestDx = 0;
+    let springRaf = null;
+    let promoteRaf = null;
+    let wasOverThreshold = false;
+    let suppressClickUntil = 0;
+    let lastCommitProgress = 0;
+    let velSamples = [];
 
-    function applyDragFrame() {
-      dragRaf = null;
-      if (!isDragging) return;
-      const dx = latestDx;
-      const rot = Math.max(-11, Math.min(11, dx * 0.036));
-      const opacity = Math.max(0.7, 1 - Math.abs(dx) / 560);
-      activeCard.style.transform = `translate3d(${dx}px, 0, 0) rotate(${rot}deg)`;
-      activeCard.style.opacity = String(opacity);
+    function cancelAllSprings() {
+      if (dragRaf) { cancelAnimationFrame(dragRaf); dragRaf = null; }
+      if (springRaf) { cancelAnimationFrame(springRaf); springRaf = null; }
+      if (promoteRaf) { cancelAnimationFrame(promoteRaf); promoteRaf = null; }
+    }
 
-      const progress = Math.min(1, Math.abs(dx) / 140);
-      peek1.style.transform = `translate3d(0, ${7 - progress * 5}px, 0) scale(${0.96 + progress * 0.03}) rotate(${1.3 * (1 - progress * 0.8)}deg)`;
-      peek2.style.transform = `translate3d(0, ${14 - progress * 6}px, 0) scale(${0.92 + progress * 0.03}) rotate(${-2.2 * (1 - progress * 0.7)}deg)`;
+    function applyPeekPose(progress, x = 0, y = 0) {
+      const p = clamp(progress, 0, 1);
+      const p1x = (-x * 0.032).toFixed(2);
+      const p1y = (8 - p * 7.5 + y * 0.03).toFixed(2);
+      const p1s = (0.958 + p * 0.038).toFixed(4);
+      const p1r = (1.3 * (1 - p * 0.92)).toFixed(2);
+      const p1o = (0.74 + p * 0.24).toFixed(3);
+      peek1.style.transform = `translate3d(${p1x}px, ${p1y}px, 0) scale(${p1s}) rotate(${p1r}deg)`;
+      peek1.style.opacity = p1o;
+
+      const p2x = (-x * 0.016).toFixed(2);
+      const p2y = (16 - p * 8 + y * 0.015).toFixed(2);
+      const p2s = (0.915 + p * 0.043).toFixed(4);
+      const p2r = (-2.2 + p * 3.5).toFixed(2);
+      const p2o = (0.45 + p * 0.29).toFixed(3);
+      peek2.style.transform = `translate3d(${p2x}px, ${p2y}px, 0) scale(${p2s}) rotate(${p2r}deg)`;
+      peek2.style.opacity = p2o;
+    }
+
+    function clearDragStamps() {
+      activeCard.classList.remove('tint-known', 'tint-again', 'browse-ready');
+      for (const id of ['stamp-known', 'stamp-again', 'stamp-next', 'stamp-prev']) {
+        const el = document.getElementById(id);
+        if (el) el.style.opacity = '0';
+      }
+    }
+
+    function computePoseMetrics(x, y, interactive) {
+      const { commitThreshold, maxExtentX, maxExtentY } = getDragBounds();
+      const rotZ = clamp((x / 17.5) * (1 - grabRelY * 0.22), -14, 14);
+      const tiltY = clamp(x * 0.042, -7.5, 7.5);
+      const tiltX = clamp(-y * 0.095, -4.5, 4.5);
+      const dist = Math.hypot(x, y);
+      const scale = interactive ? (1 + Math.min(0.018, dist / 2400)) : 1;
+      const opacity = Math.max(0.84, 1 - Math.abs(x) / 920);
+      const progress = clamp(Math.hypot(x, y * 0.45) / (commitThreshold * 1.25), 0, 1);
+      return { rotZ, tiltY, tiltX, dist, scale, opacity, progress, commitThreshold, maxExtentX, maxExtentY };
+    }
+
+    function applyCardPose(x, y, interactive = true) {
+      const m = computePoseMetrics(x, y, interactive);
+      activeCard.style.transform =
+        `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) rotate(${m.rotZ.toFixed(2)}deg) rotateY(${m.tiltY.toFixed(2)}deg) rotateX(${m.tiltX.toFixed(2)}deg) scale(${m.scale.toFixed(4)})`;
+      activeCard.style.opacity = m.opacity.toFixed(3);
+
+      const sheenX = clamp(50 + (x / m.maxExtentX) * 34, 12, 88);
+      const sheenY = clamp(34 + (y / m.maxExtentY) * 26, 12, 88);
+      const sheenO = interactive ? Math.min(0.85, m.dist / 105) : Math.min(0.55, m.dist / 140);
+      activeCard.style.setProperty('--sheen-x', `${sheenX.toFixed(1)}%`);
+      activeCard.style.setProperty('--sheen-y', `${sheenY.toFixed(1)}%`);
+      activeCard.style.setProperty('--sheen-o', sheenO.toFixed(3));
+
+      applyPeekPose(m.progress, x, y);
+
+      // Threshold haptic tick (fires once with hysteresis)
+      if (interactive) {
+        if (!wasOverThreshold && Math.abs(x) >= m.commitThreshold) {
+          wasOverThreshold = true;
+          haptic(6);
+        } else if (wasOverThreshold && Math.abs(x) < m.commitThreshold * 0.8) {
+          wasOverThreshold = false;
+        }
+      }
+
+      const ratio = clamp((Math.abs(x) - 16) / Math.max(1, m.commitThreshold - 16), 0, 1);
+      const pop = Math.abs(x) >= m.commitThreshold ? 1.04 : (0.9 + ratio * 0.1);
+      const sk = document.getElementById('stamp-known');
+      const sa = document.getElementById('stamp-again');
+      const sn = document.getElementById('stamp-next');
+      const sp = document.getElementById('stamp-prev');
 
       if (state.sortMode) {
-        const sk = document.getElementById('stamp-known');
-        const sa = document.getElementById('stamp-again');
-        const p = Math.min(1, Math.abs(dx) / 68);
-        if (dx > 16) {
+        if (sn) sn.style.opacity = '0';
+        if (sp) sp.style.opacity = '0';
+        activeCard.classList.remove('browse-ready');
+        if (x > 16) {
           activeCard.classList.add('tint-known');
           activeCard.classList.remove('tint-again');
-          if (sk) { sk.style.opacity = String(p); sk.style.transform = `rotate(-8deg) scale(${0.92 + p * 0.09})`; }
+          if (sk) { sk.style.opacity = ratio.toFixed(3); sk.style.transform = `rotate(-8deg) scale(${pop.toFixed(3)})`; }
           if (sa) sa.style.opacity = '0';
-        } else if (dx < -16) {
+        } else if (x < -16) {
           activeCard.classList.add('tint-again');
           activeCard.classList.remove('tint-known');
-          if (sa) { sa.style.opacity = String(p); sa.style.transform = `rotate(8deg) scale(${0.92 + p * 0.09})`; }
+          if (sa) { sa.style.opacity = ratio.toFixed(3); sa.style.transform = `rotate(8deg) scale(${pop.toFixed(3)})`; }
           if (sk) sk.style.opacity = '0';
         } else {
           activeCard.classList.remove('tint-known', 'tint-again');
           if (sk) sk.style.opacity = '0';
           if (sa) sa.style.opacity = '0';
         }
-      }
-    }
-
-    function flyOutAndRun(dir, callback) {
-      isAnimatingOut = true;
-      const dist = dir * Math.min(520, window.innerWidth * 0.95);
-      const rot = dir * 13;
-      activeCard.style.transition = 'transform 0.2s cubic-bezier(0.32, 0, 0.67, 0), opacity 0.2s ease';
-      activeCard.style.transform = `translate3d(${dist}px, 12px, 0) rotate(${rot}deg)`;
-      activeCard.style.opacity = '0';
-      setTimeout(() => {
-        activeCard.style.transition = '';
-        activeCard.classList.remove('tint-known', 'tint-again');
-        callback();
-        isAnimatingOut = false;
-      }, 195);
-    }
-
-    function resetPeekStack() {
-      peek1.style.transform = 'translate3d(0, 7px, 0) scale(0.96) rotate(1.3deg)';
-      peek2.style.transform = 'translate3d(0, 14px, 0) scale(0.92) rotate(-2.2deg)';
-    }
-
-    activeCard.addEventListener('pointerdown', (e) => {
-      if (isAnimatingOut) return;
-      if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
-      isDragging = true;
-      pointerId = e.pointerId;
-      dragStartX = e.clientX;
-      dragStartY = e.clientY;
-      dragStartTime = performance.now();
-      currentDX = 0;
-      latestDx = 0;
-      activeCard.classList.add('dragging');
-      try { activeCard.setPointerCapture(pointerId); } catch (_) {}
-    });
-
-    activeCard.addEventListener('pointermove', (e) => {
-      if (!isDragging || e.pointerId !== pointerId) return;
-      const dx = e.clientX - dragStartX;
-      const dy = e.clientY - dragStartY;
-      if (Math.abs(dy) > Math.abs(dx) * 1.4 && Math.abs(dx) < 16) return;
-      currentDX = dx;
-      latestDx = dx;
-      if (!dragRaf) dragRaf = requestAnimationFrame(applyDragFrame);
-    });
-
-    function finishDrag() {
-      if (!isDragging) return;
-      isDragging = false;
-      if (dragRaf) { cancelAnimationFrame(dragRaf); dragRaf = null; }
-      activeCard.classList.remove('dragging');
-      try { if (pointerId !== null) activeCard.releasePointerCapture(pointerId); } catch (_) {}
-      pointerId = null;
-
-      resetPeekStack();
-
-      const elapsed = Math.max(1, performance.now() - dragStartTime);
-      const velocity = currentDX / elapsed; // px per ms
-      const isQuickFlick = Math.abs(velocity) > 0.45 && Math.abs(currentDX) > 28;
-      const threshold = 64;
-      const commitRight = currentDX >= threshold || (isQuickFlick && velocity > 0);
-      const commitLeft  = currentDX <= -threshold || (isQuickFlick && velocity < 0);
-
-      const sk = document.getElementById('stamp-known');
-      const sa = document.getElementById('stamp-again');
-
-      if (state.sortMode && (commitRight || commitLeft)) {
-        const cur = getCurrentWord();
-        if (commitRight && cur) {
-          flyOutAndRun(1, () => markMastered(cur));
-        } else if (commitLeft && cur) {
-          flyOutAndRun(-1, () => queueReviewSoon(cur));
-        }
-      } else if (!state.sortMode && commitLeft) {
-        haptic(8);
-        flyOutAndRun(-1, () => goNext());
-      } else if (!state.sortMode && commitRight) {
-        haptic(8);
-        flyOutAndRun(1, () => goPrev());
       } else {
         if (sk) sk.style.opacity = '0';
         if (sa) sa.style.opacity = '0';
         activeCard.classList.remove('tint-known', 'tint-again');
-        activeCard.style.transition = 'transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease';
+        activeCard.classList.toggle('browse-ready', interactive && Math.abs(x) >= m.commitThreshold);
+        if (x < -18) {
+          if (sn) { sn.style.opacity = (ratio * 0.92).toFixed(3); sn.style.transform = `rotate(4deg) scale(${pop.toFixed(3)})`; }
+          if (sp) sp.style.opacity = '0';
+        } else if (x > 18) {
+          if (sp) { sp.style.opacity = (ratio * 0.92).toFixed(3); sp.style.transform = `rotate(-4deg) scale(${pop.toFixed(3)})`; }
+          if (sn) sn.style.opacity = '0';
+        } else {
+          if (sn) sn.style.opacity = '0';
+          if (sp) sp.style.opacity = '0';
+        }
+      }
+    }
+
+    function applyDragFrame() {
+      dragRaf = null;
+      if (!pointerActive || !dragEngaged) return;
+      applyCardPose(cardX, cardY, true);
+    }
+
+    function startSnapBackSpring(initVx, initVy) {
+      cancelAllSprings();
+      cardVx = clamp(initVx, -1600, 1600);
+      cardVy = clamp(initVy, -1200, 1200);
+      const reduced = prefersReducedMotion();
+      const k = reduced ? 520 : 370;
+      const c = reduced ? 46 : 25.5;
+      let lastT = performance.now();
+
+      function step(now) {
+        const dt = Math.min(0.032, Math.max(0.001, (now - lastT) / 1000));
+        lastT = now;
+
+        const ax = -k * cardX - c * cardVx;
+        const ay = -k * cardY - c * cardVy;
+        cardVx += ax * dt;
+        cardVy += ay * dt;
+        cardX += cardVx * dt;
+        cardY += cardVy * dt;
+
+        applyCardPose(cardX, cardY, false);
+
+        if (Math.abs(cardX) < 0.25 && Math.abs(cardY) < 0.25 && Math.abs(cardVx) < 4 && Math.abs(cardVy) < 4) {
+          cardX = 0; cardY = 0; cardVx = 0; cardVy = 0;
+          activeCard.style.transform = '';
+          activeCard.style.opacity = '';
+          activeCard.style.setProperty('--sheen-o', '0');
+          clearDragStamps();
+          applyPeekPose(0, 0, 0);
+          springRaf = null;
+          return;
+        }
+        springRaf = requestAnimationFrame(step);
+      }
+      springRaf = requestAnimationFrame(step);
+    }
+
+    function startPromoteSpring(fromProgress = 0) {
+      if (promoteRaf) { cancelAnimationFrame(promoteRaf); promoteRaf = null; }
+      const reduced = prefersReducedMotion();
+      if (reduced) {
         activeCard.style.transform = '';
         activeCard.style.opacity = '';
-        setTimeout(() => { activeCard.style.transition = ''; }, 310);
+        applyPeekPose(0, 0, 0);
+        return;
       }
-      currentDX = 0;
-      latestDx = 0;
+
+      let t = clamp(fromProgress * 0.72, 0, 0.85);
+      let v = 1.8;
+      const k = 320;
+      const c = 25;
+      let lastT = performance.now();
+
+      function applyPromoteFrame(val) {
+        const inv = 1 - val;
+        const cy = 8 * inv;
+        const cs = 0.958 + 0.042 * val;
+        const cr = 1.3 * inv;
+        const co = clamp(0.82 + 0.18 * val, 0, 1);
+        activeCard.style.transform = `translate3d(0, ${cy.toFixed(2)}px, 0) scale(${cs.toFixed(4)}) rotate(${cr.toFixed(2)}deg)`;
+        activeCard.style.opacity = co.toFixed(3);
+
+        // Cascade peek1 up from peek2's slot and fade in fresh peek2 underneath
+        const p1y = 16 - 8 * val;
+        const p1s = 0.915 + 0.043 * val;
+        const p1r = -2.2 + 3.5 * val;
+        const p1o = clamp(0.45 + 0.29 * val, 0, 0.74);
+        peek1.style.transform = `translate3d(0, ${p1y.toFixed(2)}px, 0) scale(${p1s.toFixed(4)}) rotate(${p1r.toFixed(2)}deg)`;
+        peek1.style.opacity = p1o.toFixed(3);
+
+        const p2y = 22 - 6 * val;
+        const p2s = 0.875 + 0.04 * val;
+        const p2o = clamp(0.45 * val, 0, 0.45);
+        peek2.style.transform = `translate3d(0, ${p2y.toFixed(2)}px, 0) scale(${p2s.toFixed(4)}) rotate(-2.2deg)`;
+        peek2.style.opacity = p2o.toFixed(3);
+      }
+
+      applyPromoteFrame(t);
+
+      function step(now) {
+        const dt = Math.min(0.032, Math.max(0.001, (now - lastT) / 1000));
+        lastT = now;
+        const a = k * (1 - t) - c * v;
+        v += a * dt;
+        t += v * dt;
+
+        applyPromoteFrame(t);
+
+        if (Math.abs(1 - t) < 0.002 && Math.abs(v) < 0.02) {
+          activeCard.style.transform = '';
+          activeCard.style.opacity = '';
+          applyPeekPose(0, 0, 0);
+          promoteRaf = null;
+          return;
+        }
+        promoteRaf = requestAnimationFrame(step);
+      }
+      promoteRaf = requestAnimationFrame(step);
+    }
+
+    function launchOutgoingGhost(dir, startX, startY, vx, vy) {
+      if (!cardStack) return;
+      const existing = cardStack.querySelectorAll('.word-card-outgoing');
+      if (existing.length >= 2) existing[0].remove();
+
+      const ghost = activeCard.cloneNode(true);
+      ghost.removeAttribute('id');
+      ghost.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
+      ghost.classList.remove('relative', 'z-10', 'dragging', 'enter-right', 'enter-left', 'enter-fade');
+      ghost.classList.add('word-card-outgoing');
+      ghost.setAttribute('aria-hidden', 'true');
+
+      const m = computePoseMetrics(startX, startY, false);
+      ghost.style.transform = `translate3d(${startX.toFixed(2)}px, ${startY.toFixed(2)}px, 0) rotate(${m.rotZ.toFixed(2)}deg) scale(1)`;
+      ghost.style.opacity = m.opacity.toFixed(3);
+      cardStack.appendChild(ghost);
+      const reduced = prefersReducedMotion();
+      const duration = reduced ? 90 : 255;
+      const travelX = dir * Math.min(540, Math.max(340, window.innerWidth * 0.92));
+      const extraVelX = clamp(vx * 0.16, -180, 180);
+      const endX = Math.abs(startX + extraVelX) > Math.abs(travelX) ? (startX + extraVelX) : (travelX + extraVelX * 0.35);
+      const endY = startY + clamp(vy * 0.14, -90, 90) + 26;
+      const startRot = m.rotZ;
+      const endRot = dir * (15 + Math.min(8, Math.abs(vx) / 220));
+      const startOpacity = m.opacity;
+      const startT = performance.now();
+
+      function step(now) {
+        const rawP = clamp((now - startT) / duration, 0, 1);
+        // Smooth velocity-preserving cubic out-in ease
+        const ease = 1 - Math.pow(1 - rawP, 2.35);
+        const curX = startX + (endX - startX) * ease;
+        const curY = startY + (endY - startY) * ease + Math.sin(rawP * Math.PI) * -10;
+        const curRot = startRot + (endRot - startRot) * ease;
+        const curScale = 1 - rawP * 0.04;
+        const curOp = startOpacity * (1 - Math.pow(rawP, 1.45));
+
+        ghost.style.transform = `translate3d(${curX.toFixed(2)}px, ${curY.toFixed(2)}px, 0) rotate(${curRot.toFixed(2)}deg) scale(${curScale.toFixed(4)})`;
+        ghost.style.opacity = curOp.toFixed(3);
+
+        if (rawP < 1) {
+          requestAnimationFrame(step);
+        } else {
+          ghost.remove();
+        }
+      }
+      requestAnimationFrame(step);
+    }
+
+    function commitCardTransition(dir, callback, startVx = dir * 640, startVy = -40) {
+      cancelAllSprings();
+      const startX = cardX;
+      const startY = cardY;
+      const m = computePoseMetrics(startX, startY, false);
+      lastCommitProgress = m.progress;
+
+      launchOutgoingGhost(dir, startX, startY, startVx, startVy);
+
+      cardX = 0; cardY = 0; cardVx = 0; cardVy = 0;
+      wasOverThreshold = false;
+      clearDragStamps();
+      activeCard.classList.remove('dragging');
+      callback();
+    }
+
+    function animateNext() {
+      if (!getCurrentDeck().length) return;
+      haptic(6);
+      commitCardTransition(-1, () => goNext('stack-promote'), -720, -35);
+    }
+
+    function animatePrev() {
+      if (!getCurrentDeck().length) return;
+      haptic(6);
+      commitCardTransition(1, () => goPrev('stack-promote'), 720, -35);
+    }
+
+    function computeReleaseVelocity() {
+      const now = performance.now();
+      while (velSamples.length > 2 && now - velSamples[0].t > 85) {
+        velSamples.shift();
+      }
+      if (velSamples.length < 2) return { vx: 0, vy: 0 };
+      const first = velSamples[0];
+      const last = velSamples[velSamples.length - 1];
+      const dt = Math.max(0.012, (last.t - first.t) / 1000);
+      return {
+        vx: (last.x - first.x) / dt,
+        vy: (last.y - first.y) / dt
+      };
+    }
+
+    activeCard.addEventListener('pointerdown', (e) => {
+      if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+      if (!getCurrentDeck().length) return;
+
+      cancelAllSprings();
+      pointerActive = true;
+      pointerId = e.pointerId;
+      dragStartX = e.clientX;
+      dragStartY = e.clientY;
+      originX = cardX;
+      originY = cardY;
+      wasOverThreshold = Math.abs(cardX) >= getDragBounds().commitThreshold;
+
+      const rect = activeCard.getBoundingClientRect();
+      grabRelY = rect.height > 0 ? clamp(((e.clientY - rect.top) / rect.height) * 2 - 1, -1, 1) : 0;
+
+      // If catching the card mid-spring, engage immediately without jumping
+      dragEngaged = Math.hypot(cardX, cardY) > 6;
+      if (dragEngaged) {
+        activeCard.classList.add('dragging');
+        try { activeCard.setPointerCapture(pointerId); } catch (_) {}
+      }
+
+      velSamples = [{ x: cardX, y: cardY, t: performance.now() }];
+    });
+
+    activeCard.addEventListener('pointermove', (e) => {
+      if (!pointerActive || e.pointerId !== pointerId) return;
+      const rawDx = e.clientX - dragStartX;
+      const rawDy = e.clientY - dragStartY;
+
+      if (!dragEngaged) {
+        if (Math.hypot(rawDx, rawDy) < 6) return;
+        dragEngaged = true;
+        activeCard.classList.add('dragging');
+        try { activeCard.setPointerCapture(pointerId); } catch (_) {}
+      }
+
+      const b = getDragBounds();
+      cardX = rubberBand(originX + rawDx, b.linearZoneX, b.maxExtentX);
+      cardY = rubberBand(originY + rawDy, b.linearZoneY, b.maxExtentY);
+
+      const now = performance.now();
+      velSamples.push({ x: cardX, y: cardY, t: now });
+      while (velSamples.length > 6 && now - velSamples[0].t > 95) {
+        velSamples.shift();
+      }
+
+      if (!dragRaf) dragRaf = requestAnimationFrame(applyDragFrame);
+    });
+
+    function finishDrag(e) {
+      if (!pointerActive) return;
+      if (e && e.pointerId !== undefined && e.pointerId !== pointerId) return;
+
+      const wasDragged = dragEngaged;
+      pointerActive = false;
+      dragEngaged = false;
+      if (dragRaf) { cancelAnimationFrame(dragRaf); dragRaf = null; }
+      activeCard.classList.remove('dragging');
+      try { if (pointerId !== null && activeCard.hasPointerCapture(pointerId)) activeCard.releasePointerCapture(pointerId); } catch (_) {}
+      pointerId = null;
+
+      if (!wasDragged) {
+        if (Math.hypot(cardX, cardY) > 0.5) {
+          startSnapBackSpring(0, 0);
+        } else {
+          activeCard.style.transform = '';
+          activeCard.style.opacity = '';
+          applyPeekPose(0, 0, 0);
+        }
+        return;
+      }
+
+      suppressClickUntil = performance.now() + 260;
+
+      const { vx, vy } = computeReleaseVelocity();
+      const { commitThreshold } = getDragBounds();
+      const isQuickFlick = Math.abs(vx) > 520 && Math.abs(cardX) > 22 && Math.sign(vx) === Math.sign(cardX);
+      const commitRight = cardX >= commitThreshold || (isQuickFlick && vx > 0);
+      const commitLeft = cardX <= -commitThreshold || (isQuickFlick && vx < 0);
+
+      if (state.sortMode && (commitRight || commitLeft)) {
+        const cur = getCurrentWord();
+        if (commitRight && cur) {
+          commitCardTransition(1, () => markMastered(cur, 'stack-promote'), vx, vy);
+        } else if (commitLeft && cur) {
+          commitCardTransition(-1, () => queueReviewSoon(cur, 'stack-promote'), vx, vy);
+        }
+      } else if (!state.sortMode && commitLeft) {
+        haptic(8);
+        commitCardTransition(-1, () => goNext('stack-promote'), vx, vy);
+      } else if (!state.sortMode && commitRight) {
+        haptic(8);
+        commitCardTransition(1, () => goPrev('stack-promote'), vx, vy);
+      } else {
+        wasOverThreshold = false;
+        startSnapBackSpring(vx, vy);
+      }
     }
 
     activeCard.addEventListener('pointerup', finishDrag);
     activeCard.addEventListener('pointercancel', finishDrag);
-    activeCard.addEventListener('pointerleave', () => {
-      if (isDragging) finishDrag();
+    activeCard.addEventListener('lostpointercapture', () => {
+      if (pointerActive && dragEngaged) finishDrag();
     });
 
     // =========================================================================
@@ -2588,10 +2988,10 @@
       });
     });
 
-    document.getElementById('prev-btn').addEventListener('click', goPrev);
-    document.getElementById('next-btn').addEventListener('click', goNext);
-    document.getElementById('prev-btn-mobile').addEventListener('click', goPrev);
-    document.getElementById('next-btn-mobile').addEventListener('click', goNext);
+    document.getElementById('prev-btn').addEventListener('click', animatePrev);
+    document.getElementById('next-btn').addEventListener('click', animateNext);
+    document.getElementById('prev-btn-mobile').addEventListener('click', animatePrev);
+    document.getElementById('next-btn-mobile').addEventListener('click', animateNext);
     document.getElementById('shuffle-btn').addEventListener('click', shuffleCurrentTier);
 
     document.getElementById('saved-btn').addEventListener('click', () => {
@@ -2623,8 +3023,8 @@
         }
         return;
       }
-      if (e.key === 'ArrowRight') goNext();
-      else if (e.key === 'ArrowLeft') goPrev();
+      if (e.key === 'ArrowRight') animateNext();
+      else if (e.key === 'ArrowLeft') animatePrev();
       else if (e.key === ' ') {
         e.preventDefault();
         speakWord(getCurrentWord().word);

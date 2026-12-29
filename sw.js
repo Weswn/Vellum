@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vellum-v9-offline';
+const CACHE_NAME = 'vellum-v10-offline';
 const SHELL = [
   './',
   './index.html',
