@@ -915,7 +915,7 @@
       <div class="px-6 py-4 border-t flex items-center justify-between gap-3" style="border-color: var(--border);">
         <div class="flex items-center gap-2">
           <span id="menu-match-count" class="font-mono-meta text-[11px]" style="color: var(--ink-faint);">60 words match</span>
-          <span class="font-mono-meta text-[10px] opacity-55" style="color: var(--ink-faint);">· v15</span>
+          <span class="font-mono-meta text-[10px] opacity-55" style="color: var(--ink-faint);">· v16</span>
         </div>
         <div class="flex items-center gap-2">
           <button id="reset-filters-btn" type="button" class="text-xs underline px-2 py-1" style="color: var(--ink-soft);">Reset</button>
@@ -1918,10 +1918,16 @@
       savedCount.textContent = String(state.saved.length);
 
       // Reset transform & drag visual state before entrance
+      if (animClass) {
+        pendingCommitFinish = null;
+        cancelAllSprings();
+        hideIncomingPrevCard();
+        applyPeekPose(0, 0);
+      }
       activeCard.style.transform = '';
       activeCard.style.opacity = '';
       activeCard.classList.remove('enter-right', 'enter-left', 'enter-fade', 'tint-known', 'tint-again', 'swipe-ready');
-      if (animClass && animClass !== 'stack-promote' && animClass !== 'slide-in-left') {
+      if (animClass) {
         void activeCard.offsetWidth;
         activeCard.classList.add(animClass);
       }
@@ -2043,7 +2049,7 @@
       activeCard.querySelector('[data-action="master"]')?.addEventListener('click', (e) => {
         e.stopPropagation();
         activeCard.classList.add('tint-known');
-        commitCardTransition(1, () => markMastered(entry, 'stack-promote'));
+        commitCardTransition(1, () => markMastered(entry, ''));
       });
       activeCard.querySelector('[data-action="copy"]')?.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -2069,11 +2075,6 @@
       if (state.hasSwiped) swipeHint.style.opacity = '0.45';
       if (window.lucide && window.lucide.createIcons) {
         window.lucide.createIcons({ root: activeCard });
-      }
-      if (animClass === 'stack-promote') {
-        startPromoteSpring(lastCommitProgress);
-      } else if (animClass === 'slide-in-left') {
-        startSlideInFromLeft();
       }
     }
 
@@ -2872,193 +2873,189 @@
       springRaf = requestAnimationFrame(step);
     }
 
-    function startPromoteSpring(fromProgress = 0) {
-      if (promoteRaf) { cancelAnimationFrame(promoteRaf); promoteRaf = null; }
-      if (prefersReducedMotion()) {
+    let pendingCommitFinish = null;
+
+    function finishPendingCommit() {
+      if (pendingCommitFinish) {
+        const fn = pendingCommitFinish;
+        pendingCommitFinish = null;
+        fn();
+      }
+    }
+
+    // Zero-clone forward/sort fly-out: glides the REAL already-rasterized #active-card off-screen
+    // while pre-rendered #peek-back-1 rises cleanly to (0, 0, scale 1), then swaps synchronously.
+    function commitCardTransition(dir, callback, startVx = dir * 560, startVy = 0) {
+      finishPendingCommit();
+      cancelAllSprings();
+      hideIncomingPrevCard();
+
+      const startX = cardX;
+      const startY = cardY;
+      const m = computePoseMetrics(startX, startY, false);
+      const startPeekP = m.progress;
+      const startRot = m.rot;
+      const startOpacity = m.opacity;
+
+      cardX = 0; cardY = 0; cardVx = 0; cardVy = 0;
+      wasOverThreshold = false;
+      activeCard.classList.remove('dragging', 'swipe-ready');
+
+      const finish = () => {
+        if (promoteRaf) { cancelAnimationFrame(promoteRaf); promoteRaf = null; }
+        clearDragStamps();
         activeCard.style.transform = '';
         activeCard.style.opacity = '';
         applyPeekPose(0, 0);
+        callback();
+      };
+
+      if (prefersReducedMotion()) {
+        finish();
         return;
       }
 
+      pendingCommitFinish = finish;
+
+      const duration = 175;
+      const travelX = dir * Math.min(480, Math.max(300, window.innerWidth * 0.9));
+      const velBoost = clamp(startVx * 0.1, -130, 130);
+      const endX = Math.abs(startX + velBoost) > Math.abs(travelX) ? (startX + velBoost) : (travelX + velBoost * 0.2);
+      const endY = startY + clamp(startVy * 0.05, -28, 28);
+      const endRot = dir * 13;
       const startT = performance.now();
-      const duration = 185;
-      const startP = clamp(fromProgress * 0.72, 0, 0.8);
-
-      function applyPromote(p) {
-        const inv = 1 - p;
-        const cy = 7 * inv;
-        const cs = 0.96 + 0.04 * p;
-        const cr = 1.0 * inv;
-        const co = 0.88 + 0.12 * p;
-        activeCard.style.transform = `translate3d(0, ${cy.toFixed(2)}px, 0) scale(${cs.toFixed(4)}) rotate(${cr.toFixed(2)}deg)`;
-        activeCard.style.opacity = co.toFixed(3);
-        applyPeekPose(startP * inv, 0);
-      }
-
-      applyPromote(startP);
 
       function step(now) {
-        const raw = clamp((now - startT) / duration, 0, 1);
-        const eased = startP + (1 - startP) * (1 - Math.pow(1 - raw, 3));
-        applyPromote(eased);
+        const rawP = clamp((now - startT) / duration, 0, 1);
+        const ease = 1 - Math.pow(1 - rawP, 2.3);
+        const curX = startX + (endX - startX) * ease;
+        const curY = startY + (endY - startY) * ease;
+        const curRot = startRot + (endRot - startRot) * ease;
+        const curOp = startOpacity * (1 - Math.pow(rawP, 1.55));
 
-        if (raw < 1) {
+        activeCard.style.transform = `translate3d(${curX.toFixed(2)}px, ${curY.toFixed(2)}px, 0) rotate(${curRot.toFixed(2)}deg)`;
+        activeCard.style.opacity = curOp.toFixed(3);
+
+        // Smoothly finish rising #peek-back-1 (real next word) right up to (0, 0, scale 1, opacity 1)
+        const peekP = startPeekP + (1 - startPeekP) * ease;
+        const p1y = (7 * (1 - peekP)).toFixed(2);
+        const p1s = (0.96 + 0.04 * peekP).toFixed(4);
+        const p1r = (1.0 * (1 - peekP)).toFixed(2);
+        const p1o = (0.78 + 0.22 * peekP).toFixed(3);
+        peek1.style.transform = `translate3d(0, ${p1y}px, 0) scale(${p1s}) rotate(${p1r}deg)`;
+        peek1.style.opacity = p1o;
+
+        const p2y = (15 - 8 * peekP).toFixed(2);
+        const p2s = (0.92 + 0.04 * peekP).toFixed(4);
+        const p2r = (-1.8 + 2.8 * peekP).toFixed(2);
+        const p2o = (0.45 + 0.33 * peekP).toFixed(3);
+        peek2.style.transform = `translate3d(0, ${p2y}px, 0) scale(${p2s}) rotate(${p2r}deg)`;
+        peek2.style.opacity = p2o;
+
+        if (rawP < 1) {
           promoteRaf = requestAnimationFrame(step);
         } else {
-          activeCard.style.transform = '';
-          activeCard.style.opacity = '';
-          applyPeekPose(0, 0);
-          promoteRaf = null;
+          if (pendingCommitFinish === finish) {
+            pendingCommitFinish = null;
+            finish();
+          }
         }
       }
       promoteRaf = requestAnimationFrame(step);
     }
 
-    function startSlideInFromLeft() {
-      if (promoteRaf) { cancelAnimationFrame(promoteRaf); promoteRaf = null; }
-      const init = lastSlideInStart;
-      lastSlideInStart = null;
-      if (prefersReducedMotion()) {
-        activeCard.style.transform = '';
-        activeCard.style.opacity = '';
-        applyPeekPose(0, 0);
+    // Zero-clone backward slide-in: glides the REAL pre-rasterized #incoming-prev-card to (0, 0)
+    // while #active-card smoothly tucks into #peek-back-1's slot, then swaps synchronously on land.
+    function commitBackwardSlideIn(startPose = null) {
+      finishPendingCommit();
+      cancelAllSprings();
+      if (!ensureIncomingPrevCard()) {
+        goPrev('');
         return;
       }
 
-      const startT = performance.now();
-      const duration = init ? 185 : 210;
-      const startX = init ? init.x : -Math.min(200, window.innerWidth * 0.48);
-      const startY = init ? init.y : 0;
-      const startRot = init ? init.rot : -5;
-      const startOp = init ? init.opacity : 0.42;
-      const startTuck = init ? init.tuckP : 0;
+      const startX = startPose ? startPose.incX : -Math.min(200, window.innerWidth * 0.48);
+      const startY = startPose ? startPose.incY : 0;
+      const startRot = startPose ? startPose.incRot : -5;
+      const startOp = startPose ? startPose.incOp : 0.45;
+      const startTuck = startPose ? startPose.tuckP : 0;
 
-      function applyFrame(p) {
+      cardX = 0; cardY = 0; cardVx = 0; cardVy = 0;
+      wasOverThreshold = false;
+      activeCard.classList.remove('dragging', 'swipe-ready');
+      incomingPrevCard.classList.remove('swipe-ready');
+
+      const finish = () => {
+        if (promoteRaf) { cancelAnimationFrame(promoteRaf); promoteRaf = null; }
+        clearDragStamps();
+        activeCard.style.transform = '';
+        activeCard.style.opacity = '';
+        applyPeekPose(0, 0);
+        goPrev('');
+        hideIncomingPrevCard();
+      };
+
+      if (prefersReducedMotion()) {
+        finish();
+        return;
+      }
+
+      pendingCommitFinish = finish;
+
+      const duration = startPose ? 175 : 200;
+      const startT = performance.now();
+
+      function applySlideFrame(p) {
         const inv = 1 - p;
         const cx = startX * inv;
         const cy = startY * inv;
         const cr = startRot * inv;
         const co = startOp + (1 - startOp) * p;
-        activeCard.style.transform = `translate3d(${cx.toFixed(2)}px, ${cy.toFixed(2)}px, 0) rotate(${cr.toFixed(2)}deg)`;
-        activeCard.style.opacity = co.toFixed(3);
+        incomingPrevCard.style.transform = `translate3d(${cx.toFixed(2)}px, ${cy.toFixed(2)}px, 0) rotate(${cr.toFixed(2)}deg)`;
+        incomingPrevCard.style.opacity = co.toFixed(3);
 
-        // Gently finish tucking the card we just stepped back from into peek1's resting pose
-        const tuckRem = (1 - startTuck) * inv;
-        applyPeekPose(tuckRem, 0);
+        // Tuck #active-card smoothly into exact resting #peek-back-1 pose
+        const tuck = startTuck + (1 - startTuck) * p;
+        const acY = (tuck * 7).toFixed(2);
+        const acS = (1 - tuck * 0.04).toFixed(4);
+        const acR = (tuck * 1.0).toFixed(2);
+        const acO = (1 - tuck * 0.22).toFixed(3);
+        activeCard.style.transform = `translate3d(0, ${acY}px, 0) scale(${acS}) rotate(${acR}deg)`;
+        activeCard.style.opacity = acO;
+
+        applyPeekTuck(tuck);
       }
 
-      applyFrame(0);
-
-      function step(now) {
-        const raw = clamp((now - startT) / duration, 0, 1);
-        const eased = 1 - Math.pow(1 - raw, 3);
-        applyFrame(eased);
-        if (raw < 1) {
-          promoteRaf = requestAnimationFrame(step);
-        } else {
-          activeCard.style.transform = '';
-          activeCard.style.opacity = '';
-          applyPeekPose(0, 0);
-          promoteRaf = null;
-        }
-      }
-      promoteRaf = requestAnimationFrame(step);
-    }
-
-    function launchOutgoingGhost(dir, startX, startY, vx, vy) {
-      if (!cardStack) return;
-      cardStack.querySelectorAll('.word-card-outgoing').forEach(el => el.remove());
-
-      // Lock exact untransformed layout box BEFORE renderCard mutates activeCard height
-      const boxLeft = activeCard.offsetLeft;
-      const boxTop = activeCard.offsetTop;
-      const boxW = activeCard.offsetWidth;
-      const boxH = activeCard.offsetHeight;
-
-      const ghost = activeCard.cloneNode(true);
-      ghost.removeAttribute('id');
-      ghost.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
-      ghost.classList.remove('relative', 'z-10', 'dragging', 'swipe-ready', 'enter-right', 'enter-left', 'enter-fade');
-      ghost.classList.add('word-card-outgoing');
-      ghost.setAttribute('aria-hidden', 'true');
-      ghost.style.left = `${boxLeft}px`;
-      ghost.style.top = `${boxTop}px`;
-      ghost.style.width = `${boxW}px`;
-      ghost.style.height = `${boxH}px`;
-      ghost.style.minHeight = '0';
-
-      const m = computePoseMetrics(startX, startY, false);
-      ghost.style.transform = `translate3d(${startX.toFixed(2)}px, ${startY.toFixed(2)}px, 0) rotate(${m.rot.toFixed(2)}deg)`;
-      ghost.style.opacity = m.opacity.toFixed(3);
-      cardStack.appendChild(ghost);
-
-      const duration = prefersReducedMotion() ? 75 : 195;
-      const travelX = dir * Math.min(480, Math.max(300, window.innerWidth * 0.88));
-      const velBoost = clamp(vx * 0.11, -130, 130);
-      const endX = Math.abs(startX + velBoost) > Math.abs(travelX) ? (startX + velBoost) : (travelX + velBoost * 0.25);
-      const endY = startY + clamp(vy * 0.06, -32, 32);
-      const startRot = m.rot;
-      const endRot = dir * 13;
-      const startOpacity = m.opacity;
-      const startT = performance.now();
+      applySlideFrame(0);
 
       function step(now) {
         const rawP = clamp((now - startT) / duration, 0, 1);
-        const ease = 1 - Math.pow(1 - rawP, 2.35);
-        const curX = startX + (endX - startX) * ease;
-        const curY = startY + (endY - startY) * ease;
-        const curRot = startRot + (endRot - startRot) * ease;
-        const curOp = startOpacity * (1 - Math.pow(rawP, 1.5));
-
-        ghost.style.transform = `translate3d(${curX.toFixed(2)}px, ${curY.toFixed(2)}px, 0) rotate(${curRot.toFixed(2)}deg)`;
-        ghost.style.opacity = curOp.toFixed(3);
+        const ease = 1 - Math.pow(1 - rawP, 3);
+        applySlideFrame(ease);
 
         if (rawP < 1) {
-          requestAnimationFrame(step);
+          promoteRaf = requestAnimationFrame(step);
         } else {
-          ghost.remove();
+          if (pendingCommitFinish === finish) {
+            pendingCommitFinish = null;
+            finish();
+          }
         }
       }
-      requestAnimationFrame(step);
-    }
-
-    function commitCardTransition(dir, callback, startVx = dir * 560, startVy = 0) {
-      cancelAllSprings();
-      hideIncomingPrevCard();
-      const startX = cardX;
-      const startY = cardY;
-      const m = computePoseMetrics(startX, startY, false);
-      lastCommitProgress = m.progress;
-
-      launchOutgoingGhost(dir, startX, startY, startVx, startVy);
-
-      cardX = 0; cardY = 0; cardVx = 0; cardVy = 0;
-      wasOverThreshold = false;
-      clearDragStamps();
-      activeCard.classList.remove('dragging');
-      callback();
+      promoteRaf = requestAnimationFrame(step);
     }
 
     function animateNext() {
       if (!getCurrentDeck().length) return;
       haptic(6);
       renderPeekPreview('next');
-      commitCardTransition(-1, () => goNext('stack-promote'), -640, 0);
+      commitCardTransition(-1, () => goNext(''), -640, 0);
     }
 
     function animatePrev() {
       if (!getCurrentDeck().length) return;
       haptic(6);
-      cancelAllSprings();
-      hideIncomingPrevCard();
-      lastSlideInStart = null;
-      cardX = 0; cardY = 0; cardVx = 0; cardVy = 0;
-      wasOverThreshold = false;
-      clearDragStamps();
-      activeCard.classList.remove('dragging');
-      // Place previous card cleanly back on top from the left, tucking current card underneath
-      goPrev('slide-in-left');
+      commitBackwardSlideIn(null);
     }
 
     function computeReleaseVelocity() {
@@ -3093,13 +3090,9 @@
       if (!getCurrentDeck().length) return false;
       if (targetEl && targetEl.closest('button, a, input, textarea, select')) return false;
 
-      const interruptedPromote = !!promoteRaf;
+      // Instantly complete any in-flight card switch so rapid back-to-back swipes never wait or stutter
+      finishPendingCommit();
       cancelAllSprings();
-      if (interruptedPromote) {
-        activeCard.style.transform = '';
-        activeCard.style.opacity = '';
-        applyPeekPose(0, 0);
-      }
       activeInputKind = kind;
       pointerActive = true;
       pointerId = id;
@@ -3197,28 +3190,17 @@
       if (state.sortMode && (commitRight || commitLeft)) {
         const cur = getCurrentWord();
         if (commitRight && cur) {
-          commitCardTransition(1, () => markMastered(cur, 'stack-promote'), effectiveVx, vy);
+          commitCardTransition(1, () => markMastered(cur, ''), effectiveVx, vy);
         } else if (commitLeft && cur) {
-          commitCardTransition(-1, () => queueReviewSoon(cur, 'stack-promote'), effectiveVx, vy);
+          commitCardTransition(-1, () => queueReviewSoon(cur, ''), effectiveVx, vy);
         }
       } else if (!state.sortMode && commitLeft) {
         haptic(8);
-        commitCardTransition(-1, () => goNext('stack-promote'), effectiveVx, vy);
+        commitCardTransition(-1, () => goNext(''), effectiveVx, vy);
       } else if (!state.sortMode && commitRight) {
         haptic(8);
         const prevPose = computeIncomingPrevPose(cardX, cardY);
-        lastSlideInStart = {
-          x: prevPose.incX,
-          y: prevPose.incY,
-          rot: prevPose.incRot,
-          opacity: prevPose.incOp,
-          tuckP: prevPose.tuckP
-        };
-        hideIncomingPrevCard();
-        cardX = 0; cardY = 0; cardVx = 0; cardVy = 0;
-        wasOverThreshold = false;
-        clearDragStamps();
-        goPrev('slide-in-left');
+        commitBackwardSlideIn(prevPose);
       } else {
         wasOverThreshold = false;
         startSnapBackSpring(vx, vy * 0.3);
