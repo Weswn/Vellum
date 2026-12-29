@@ -1,5 +1,18 @@
-const CACHE_NAME = 'vellum-v8-offline';
-const SHELL = ['./', './index.html', './manifest.json', './icons/icon-192.png', './icons/icon-512.png'];
+const CACHE_NAME = 'vellum-v9-offline';
+const SHELL = [
+  './',
+  './index.html',
+  './manifest.json',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './art/stage-1.jpg',
+  './art/stage-2.jpg',
+  './art/stage-3.jpg',
+  './art/stage-4.jpg',
+  './art/stage-5.jpg',
+  './art/stage-6.jpg',
+  './art/stage-7.jpg'
+];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(SHELL)));
@@ -18,11 +31,9 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
   const url = e.request.url;
-  // Network-first for live dictionary/frequency calls
   if (url.includes('datamuse.com') || url.includes('wiktionary.org') || url.includes('dictionaryapi.dev')) {
     e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
     return;
   }
-  // Cache-first for app shell
   e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request)));
 });
