@@ -919,7 +919,7 @@
       <div class="px-6 py-4 border-t flex items-center justify-between gap-3" style="border-color: var(--border);">
         <div class="flex items-center gap-2">
           <span id="menu-match-count" class="font-mono-meta text-[11px]" style="color: var(--ink-faint);">60 words match</span>
-          <span class="font-mono-meta text-[10px] opacity-55" style="color: var(--ink-faint);">· v18</span>
+          <span class="font-mono-meta text-[10px] opacity-55" style="color: var(--ink-faint);">· v19</span>
         </div>
         <div class="flex items-center gap-2">
           <button id="reset-filters-btn" type="button" class="text-xs underline px-2 py-1" style="color: var(--ink-soft);">Reset</button>
@@ -1593,7 +1593,7 @@
         7: WORDS.filter(w => w.tier === 7).map(w => w.id)
       },
       saved: [],
-      seen: ['calm'],
+      seen: [],
       hasSwiped: false,
       filters: {
         pos: 'all',
@@ -1631,6 +1631,39 @@
         }
       }
     } catch (_) {}
+
+    function randInt(maxExclusive) {
+      if (maxExclusive <= 1) return 0;
+      if (window.crypto && window.crypto.getRandomValues) {
+        const buf = new Uint32Array(1);
+        window.crypto.getRandomValues(buf);
+        return buf[0] % maxExclusive;
+      }
+      return Math.floor(Math.random() * maxExclusive);
+    }
+
+    function shuffleArray(list, avoidFirstId = null) {
+      const arr = [...list];
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = randInt(i + 1);
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      if (avoidFirstId && arr.length > 1 && arr[0] === avoidFirstId) {
+        const swapIdx = 1 + randInt(arr.length - 1);
+        [arr[0], arr[swapIdx]] = [arr[swapIdx], arr[0]];
+      }
+      return arr;
+    }
+
+    function shuffleTierOrder(tierNum, avoidFirstId = null) {
+      if (!state.deckOrders[tierNum]) return;
+      state.deckOrders[tierNum] = shuffleArray(state.deckOrders[tierNum], avoidFirstId);
+    }
+
+    // Fresh random word order for every stage on each app launch
+    for (let t = 1; t <= 7; t++) {
+      shuffleTierOrder(t);
+    }
 
     let _persistTimer = null;
     function persist() {
@@ -2265,9 +2298,11 @@
           state.index = getCurrentDeck().length - 1;
           renderCard(animClass);
         } else {
+          const lastId = deck[state.index] && deck[state.index].id;
+          shuffleTierOrder(state.tier, lastId);
           state.index = 0;
           renderCard(animClass);
-          showToast('Looped back — connect online for infinite words');
+          showToast('Fresh random order — connect online for more words');
         }
       }
     }
@@ -2283,6 +2318,7 @@
     function switchTier(tierNum) {
       if (tierNum === state.tier) return;
       state.tier = tierNum;
+      shuffleTierOrder(tierNum);
       state.index = 0;
       persist();
       renderTierChrome();
@@ -2290,12 +2326,8 @@
     }
 
     function shuffleCurrentTier() {
-      const arr = [...state.deckOrders[state.tier]];
-      for (let i = arr.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [arr[i], arr[j]] = [arr[j], arr[i]];
-      }
-      state.deckOrders[state.tier] = arr;
+      const cur = getCurrentWord();
+      shuffleTierOrder(state.tier, cur && cur.id);
       state.index = 0;
       renderCard('enter-fade');
       showToast(`Shuffled Stage ${TIER_META[state.tier].roman} deck`);
