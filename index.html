@@ -201,10 +201,9 @@
       transition: background 0.5s ease;
     }
 
-    /* Card stack stage with subtle 3D depth */
+    /* Card stack stage (clean 2D GPU layering, zero z-clipping) */
     .card-stack-stage {
-      perspective: 1100px;
-      transform-style: preserve-3d;
+      isolation: isolate;
     }
 
     /* Glass word page card */
@@ -215,56 +214,26 @@
       box-shadow: var(--shadow-card);
       backdrop-filter: blur(22px) saturate(130%);
       -webkit-backdrop-filter: blur(22px) saturate(130%);
-      transition: background 0.45s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+      transition: background 0.45s ease, border-color 0.2s ease, box-shadow 0.2s ease;
       touch-action: none;
       user-select: none;
       -webkit-user-select: none;
       cursor: grab;
       will-change: transform, opacity;
-      transform-origin: 50% 58%;
-      backface-visibility: hidden;
-      -webkit-backface-visibility: hidden;
-      overflow: hidden;
-    }
-    .word-card::after {
-      content: '';
-      position: absolute;
-      inset: 0;
-      border-radius: inherit;
-      pointer-events: none;
-      z-index: 20;
-      opacity: var(--sheen-o, 0);
-      background: radial-gradient(
-        circle at var(--sheen-x, 50%) var(--sheen-y, 35%),
-        rgba(255, 255, 255, 0.22) 0%,
-        rgba(255, 255, 255, 0.06) 34%,
-        transparent 68%
-      );
-      transition: opacity 0.22s ease;
+      transform-origin: 50% 60%;
     }
     .word-card.dragging {
       cursor: grabbing;
-      transition: border-color 0.16s ease, box-shadow 0.16s ease !important;
+      transition: none !important;
       box-shadow:
-        0 38px 82px -18px rgba(0, 0, 0, 0.28),
-        0 10px 26px -8px rgba(0, 0, 0, 0.14);
-    }
-    .word-card.dragging::after {
-      transition: none;
-    }
-    .word-card.browse-ready {
-      border-color: var(--accent);
-      box-shadow:
-        0 38px 82px -18px rgba(0, 0, 0, 0.28),
-        0 0 0 1.5px var(--accent);
+        0 32px 70px -18px rgba(0, 0, 0, 0.26),
+        0 8px 22px -6px rgba(0, 0, 0, 0.12);
     }
     .word-card-outgoing {
       position: absolute !important;
-      inset: 0 !important;
       z-index: 25 !important;
-      pointer-events: none;
-      backdrop-filter: none !important;
-      -webkit-backdrop-filter: none !important;
+      margin: 0 !important;
+      pointer-events: none !important;
       transition: none !important;
       will-change: transform, opacity;
     }
@@ -275,8 +244,6 @@
       will-change: transform, opacity;
       transition: background 0.4s ease, border-color 0.4s ease;
       pointer-events: none;
-      backface-visibility: hidden;
-      -webkit-backface-visibility: hidden;
     }
 
     /* Dynamic subtle word highlight in sentence */
@@ -473,7 +440,7 @@
       color: var(--accent);
       cursor: pointer;
     }
-    /* Sort-mode & Browse-mode drag stamps & tints */
+    /* Sort-mode drag stamps & tints */
     .drag-stamp {
       position: absolute;
       top: 18px;
@@ -502,24 +469,6 @@
       background: rgba(254, 243, 199, 0.94);
       border: 1.5px solid #f59e0b;
       transform: rotate(8deg) scale(0.9);
-    }
-    .drag-stamp.browse-next {
-      right: 18px;
-      color: var(--pill-active-ink);
-      background: var(--pill-active-bg);
-      border: 1px solid var(--border);
-      font-size: 10px;
-      letter-spacing: 0.14em;
-      transform: rotate(4deg) scale(0.9);
-    }
-    .drag-stamp.browse-prev {
-      left: 18px;
-      color: var(--pill-active-ink);
-      background: var(--pill-active-bg);
-      border: 1px solid var(--border);
-      font-size: 10px;
-      letter-spacing: 0.14em;
-      transform: rotate(-4deg) scale(0.9);
     }
     .word-card.tint-known {
       box-shadow: 0 34px 76px -18px rgba(34, 197, 94, 0.4), 0 0 0 2px rgba(34, 197, 94, 0.6) !important;
@@ -1936,19 +1885,16 @@
       // Reset transform & drag visual state before entrance
       activeCard.style.transform = '';
       activeCard.style.opacity = '';
-      activeCard.style.setProperty('--sheen-o', '0');
-      activeCard.classList.remove('enter-right', 'enter-left', 'enter-fade', 'tint-known', 'tint-again', 'browse-ready');
+      activeCard.classList.remove('enter-right', 'enter-left', 'enter-fade', 'tint-known', 'tint-again');
       if (animClass && animClass !== 'stack-promote') {
         void activeCard.offsetWidth;
         activeCard.classList.add(animClass);
       }
 
       activeCard.innerHTML = `
-        <!-- Live Drag Stamps (Sort Mode & Browse Mode) -->
+        <!-- Live Sort-Mode Stamps -->
         <span id="stamp-known" class="drag-stamp known">Known</span>
         <span id="stamp-again" class="drag-stamp again">Again</span>
-        <span id="stamp-next" class="drag-stamp browse-next">Next →</span>
-        <span id="stamp-prev" class="drag-stamp browse-prev">← Prev</span>
 
         <!-- Top Metadata Row (Zero-Overlap Mobile Layout) -->
         <div class="flex items-center justify-between gap-2 flex-wrap">
@@ -2519,12 +2465,12 @@
     }
 
     // =========================================================================
-    // 2D ELASTIC DRAG + DAMPED SPRING PHYSICS + STACK PROMOTION ENGINE
+    // EFFORTLESS 2D DRAG + SPRING PHYSICS + STACK PROMOTION ENGINE
     // =========================================================================
     const prefersReducedMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-    // Smooth C1-continuous rubber-band curve: 1:1 inside linearZone, asymptotically bounded by maxExtent
+    // Smooth C1-continuous rubber-band curve: 1:1 inside linearZone, softly bounded by maxExtent
     function rubberBand(delta, linearZone, maxExtent) {
       const abs = Math.abs(delta);
       if (abs <= linearZone) return delta;
@@ -2534,10 +2480,10 @@
 
     function getDragBounds() {
       const cardW = activeCard.offsetWidth || 340;
-      const commitThreshold = clamp(cardW * 0.22, 62, 88);
-      const linearZoneX = commitThreshold * 0.92;
-      const maxExtentX = clamp(window.innerWidth * 0.44, 148, 210);
-      return { commitThreshold, linearZoneX, maxExtentX, linearZoneY: 12, maxExtentY: 46 };
+      const commitThreshold = clamp(cardW * 0.13, 42, 56);
+      const linearZoneX = clamp(cardW * 0.36, 115, 160);
+      const maxExtentX = clamp(window.innerWidth * 0.56, 190, 270);
+      return { commitThreshold, linearZoneX, maxExtentX, linearZoneY: 16, maxExtentY: 38 };
     }
 
     let cardX = 0;
@@ -2548,7 +2494,7 @@
     let originY = 0;
     let dragStartX = 0;
     let dragStartY = 0;
-    let grabRelY = 0;
+    let dragStartTime = 0;
     let pointerActive = false;
     let dragEngaged = false;
     let pointerId = null;
@@ -2566,110 +2512,75 @@
       if (promoteRaf) { cancelAnimationFrame(promoteRaf); promoteRaf = null; }
     }
 
-    function applyPeekPose(progress, x = 0, y = 0) {
+    function applyPeekPose(progress, x = 0) {
       const p = clamp(progress, 0, 1);
-      const p1x = (-x * 0.032).toFixed(2);
-      const p1y = (8 - p * 7.5 + y * 0.03).toFixed(2);
-      const p1s = (0.958 + p * 0.038).toFixed(4);
-      const p1r = (1.3 * (1 - p * 0.92)).toFixed(2);
-      const p1o = (0.74 + p * 0.24).toFixed(3);
+      const p1x = (-x * 0.02).toFixed(2);
+      const p1y = (8 - p * 6).toFixed(2);
+      const p1s = (0.958 + p * 0.032).toFixed(4);
+      const p1r = (1.3 * (1 - p * 0.85)).toFixed(2);
+      const p1o = (0.74 + p * 0.18).toFixed(3);
       peek1.style.transform = `translate3d(${p1x}px, ${p1y}px, 0) scale(${p1s}) rotate(${p1r}deg)`;
       peek1.style.opacity = p1o;
 
-      const p2x = (-x * 0.016).toFixed(2);
-      const p2y = (16 - p * 8 + y * 0.015).toFixed(2);
-      const p2s = (0.915 + p * 0.043).toFixed(4);
-      const p2r = (-2.2 + p * 3.5).toFixed(2);
-      const p2o = (0.45 + p * 0.29).toFixed(3);
-      peek2.style.transform = `translate3d(${p2x}px, ${p2y}px, 0) scale(${p2s}) rotate(${p2r}deg)`;
+      const p2y = (16 - p * 6).toFixed(2);
+      const p2s = (0.915 + p * 0.032).toFixed(4);
+      const p2r = (-2.2 * (1 - p * 0.65)).toFixed(2);
+      const p2o = (0.45 + p * 0.18).toFixed(3);
+      peek2.style.transform = `translate3d(0, ${p2y}px, 0) scale(${p2s}) rotate(${p2r}deg)`;
       peek2.style.opacity = p2o;
     }
 
     function clearDragStamps() {
-      activeCard.classList.remove('tint-known', 'tint-again', 'browse-ready');
-      for (const id of ['stamp-known', 'stamp-again', 'stamp-next', 'stamp-prev']) {
-        const el = document.getElementById(id);
-        if (el) el.style.opacity = '0';
-      }
+      activeCard.classList.remove('tint-known', 'tint-again');
+      const sk = document.getElementById('stamp-known');
+      const sa = document.getElementById('stamp-again');
+      if (sk) sk.style.opacity = '0';
+      if (sa) sa.style.opacity = '0';
     }
 
     function computePoseMetrics(x, y, interactive) {
-      const { commitThreshold, maxExtentX, maxExtentY } = getDragBounds();
-      const rotZ = clamp((x / 17.5) * (1 - grabRelY * 0.22), -14, 14);
-      const tiltY = clamp(x * 0.042, -7.5, 7.5);
-      const tiltX = clamp(-y * 0.095, -4.5, 4.5);
-      const dist = Math.hypot(x, y);
-      const scale = interactive ? (1 + Math.min(0.018, dist / 2400)) : 1;
-      const opacity = Math.max(0.84, 1 - Math.abs(x) / 920);
-      const progress = clamp(Math.hypot(x, y * 0.45) / (commitThreshold * 1.25), 0, 1);
-      return { rotZ, tiltY, tiltX, dist, scale, opacity, progress, commitThreshold, maxExtentX, maxExtentY };
+      const { commitThreshold } = getDragBounds();
+      const rot = clamp(x * 0.052, -12, 12);
+      const scale = interactive ? 1.012 : 1;
+      const opacity = clamp(1 - Math.abs(x) / 760, 0.86, 1);
+      const progress = clamp(Math.abs(x) / (commitThreshold * 2.1), 0, 1);
+      return { rot, scale, opacity, progress, commitThreshold };
     }
 
     function applyCardPose(x, y, interactive = true) {
       const m = computePoseMetrics(x, y, interactive);
       activeCard.style.transform =
-        `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) rotate(${m.rotZ.toFixed(2)}deg) rotateY(${m.tiltY.toFixed(2)}deg) rotateX(${m.tiltX.toFixed(2)}deg) scale(${m.scale.toFixed(4)})`;
+        `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) rotate(${m.rot.toFixed(2)}deg) scale(${m.scale.toFixed(4)})`;
       activeCard.style.opacity = m.opacity.toFixed(3);
 
-      const sheenX = clamp(50 + (x / m.maxExtentX) * 34, 12, 88);
-      const sheenY = clamp(34 + (y / m.maxExtentY) * 26, 12, 88);
-      const sheenO = interactive ? Math.min(0.85, m.dist / 105) : Math.min(0.55, m.dist / 140);
-      activeCard.style.setProperty('--sheen-x', `${sheenX.toFixed(1)}%`);
-      activeCard.style.setProperty('--sheen-y', `${sheenY.toFixed(1)}%`);
-      activeCard.style.setProperty('--sheen-o', sheenO.toFixed(3));
+      applyPeekPose(m.progress, x);
 
-      applyPeekPose(m.progress, x, y);
-
-      // Threshold haptic tick (fires once with hysteresis)
       if (interactive) {
         if (!wasOverThreshold && Math.abs(x) >= m.commitThreshold) {
           wasOverThreshold = true;
           haptic(6);
-        } else if (wasOverThreshold && Math.abs(x) < m.commitThreshold * 0.8) {
+        } else if (wasOverThreshold && Math.abs(x) < m.commitThreshold * 0.78) {
           wasOverThreshold = false;
         }
       }
 
-      const ratio = clamp((Math.abs(x) - 16) / Math.max(1, m.commitThreshold - 16), 0, 1);
-      const pop = Math.abs(x) >= m.commitThreshold ? 1.04 : (0.9 + ratio * 0.1);
-      const sk = document.getElementById('stamp-known');
-      const sa = document.getElementById('stamp-again');
-      const sn = document.getElementById('stamp-next');
-      const sp = document.getElementById('stamp-prev');
-
       if (state.sortMode) {
-        if (sn) sn.style.opacity = '0';
-        if (sp) sp.style.opacity = '0';
-        activeCard.classList.remove('browse-ready');
-        if (x > 16) {
+        const ratio = clamp((Math.abs(x) - 14) / Math.max(1, m.commitThreshold - 10), 0, 1);
+        const pop = Math.abs(x) >= m.commitThreshold ? 1.04 : (0.9 + ratio * 0.1);
+        const sk = document.getElementById('stamp-known');
+        const sa = document.getElementById('stamp-again');
+        if (x > 14) {
           activeCard.classList.add('tint-known');
           activeCard.classList.remove('tint-again');
           if (sk) { sk.style.opacity = ratio.toFixed(3); sk.style.transform = `rotate(-8deg) scale(${pop.toFixed(3)})`; }
           if (sa) sa.style.opacity = '0';
-        } else if (x < -16) {
+        } else if (x < -14) {
           activeCard.classList.add('tint-again');
           activeCard.classList.remove('tint-known');
           if (sa) { sa.style.opacity = ratio.toFixed(3); sa.style.transform = `rotate(8deg) scale(${pop.toFixed(3)})`; }
           if (sk) sk.style.opacity = '0';
         } else {
-          activeCard.classList.remove('tint-known', 'tint-again');
-          if (sk) sk.style.opacity = '0';
-          if (sa) sa.style.opacity = '0';
-        }
-      } else {
-        if (sk) sk.style.opacity = '0';
-        if (sa) sa.style.opacity = '0';
-        activeCard.classList.remove('tint-known', 'tint-again');
-        activeCard.classList.toggle('browse-ready', interactive && Math.abs(x) >= m.commitThreshold);
-        if (x < -18) {
-          if (sn) { sn.style.opacity = (ratio * 0.92).toFixed(3); sn.style.transform = `rotate(4deg) scale(${pop.toFixed(3)})`; }
-          if (sp) sp.style.opacity = '0';
-        } else if (x > 18) {
-          if (sp) { sp.style.opacity = (ratio * 0.92).toFixed(3); sp.style.transform = `rotate(-4deg) scale(${pop.toFixed(3)})`; }
-          if (sn) sn.style.opacity = '0';
-        } else {
-          if (sn) sn.style.opacity = '0';
-          if (sp) sp.style.opacity = '0';
+          clearDragStamps();
         }
       }
     }
@@ -2682,11 +2593,11 @@
 
     function startSnapBackSpring(initVx, initVy) {
       cancelAllSprings();
-      cardVx = clamp(initVx, -1600, 1600);
-      cardVy = clamp(initVy, -1200, 1200);
+      cardVx = clamp(initVx, -1400, 1400);
+      cardVy = clamp(initVy, -900, 900);
       const reduced = prefersReducedMotion();
-      const k = reduced ? 520 : 370;
-      const c = reduced ? 46 : 25.5;
+      const k = reduced ? 560 : 440;
+      const c = reduced ? 48 : 31;
       let lastT = performance.now();
 
       function step(now) {
@@ -2702,13 +2613,12 @@
 
         applyCardPose(cardX, cardY, false);
 
-        if (Math.abs(cardX) < 0.25 && Math.abs(cardY) < 0.25 && Math.abs(cardVx) < 4 && Math.abs(cardVy) < 4) {
+        if (Math.abs(cardX) < 0.25 && Math.abs(cardY) < 0.25 && Math.abs(cardVx) < 5 && Math.abs(cardVy) < 5) {
           cardX = 0; cardY = 0; cardVx = 0; cardVy = 0;
           activeCard.style.transform = '';
           activeCard.style.opacity = '';
-          activeCard.style.setProperty('--sheen-o', '0');
           clearDragStamps();
-          applyPeekPose(0, 0, 0);
+          applyPeekPose(0, 0);
           springRaf = null;
           return;
         }
@@ -2719,63 +2629,43 @@
 
     function startPromoteSpring(fromProgress = 0) {
       if (promoteRaf) { cancelAnimationFrame(promoteRaf); promoteRaf = null; }
-      const reduced = prefersReducedMotion();
-      if (reduced) {
+      if (prefersReducedMotion()) {
         activeCard.style.transform = '';
         activeCard.style.opacity = '';
-        applyPeekPose(0, 0, 0);
+        applyPeekPose(0, 0);
         return;
       }
 
-      let t = clamp(fromProgress * 0.72, 0, 0.85);
-      let v = 1.8;
-      const k = 320;
-      const c = 25;
-      let lastT = performance.now();
+      const startT = performance.now();
+      const duration = 210;
+      const startP = clamp(fromProgress * 0.55, 0, 0.65);
 
-      function applyPromoteFrame(val) {
-        const inv = 1 - val;
-        const cy = 8 * inv;
-        const cs = 0.958 + 0.042 * val;
-        const cr = 1.3 * inv;
-        const co = clamp(0.82 + 0.18 * val, 0, 1);
+      function applyPromote(p) {
+        const inv = 1 - p;
+        const cy = 7 * inv;
+        const cs = 0.966 + 0.034 * p;
+        const cr = 0.9 * inv;
+        const co = 0.88 + 0.12 * p;
         activeCard.style.transform = `translate3d(0, ${cy.toFixed(2)}px, 0) scale(${cs.toFixed(4)}) rotate(${cr.toFixed(2)}deg)`;
         activeCard.style.opacity = co.toFixed(3);
-
-        // Cascade peek1 up from peek2's slot and fade in fresh peek2 underneath
-        const p1y = 16 - 8 * val;
-        const p1s = 0.915 + 0.043 * val;
-        const p1r = -2.2 + 3.5 * val;
-        const p1o = clamp(0.45 + 0.29 * val, 0, 0.74);
-        peek1.style.transform = `translate3d(0, ${p1y.toFixed(2)}px, 0) scale(${p1s.toFixed(4)}) rotate(${p1r.toFixed(2)}deg)`;
-        peek1.style.opacity = p1o.toFixed(3);
-
-        const p2y = 22 - 6 * val;
-        const p2s = 0.875 + 0.04 * val;
-        const p2o = clamp(0.45 * val, 0, 0.45);
-        peek2.style.transform = `translate3d(0, ${p2y.toFixed(2)}px, 0) scale(${p2s.toFixed(4)}) rotate(-2.2deg)`;
-        peek2.style.opacity = p2o.toFixed(3);
+        applyPeekPose(startP * inv, 0);
       }
 
-      applyPromoteFrame(t);
+      applyPromote(startP);
 
       function step(now) {
-        const dt = Math.min(0.032, Math.max(0.001, (now - lastT) / 1000));
-        lastT = now;
-        const a = k * (1 - t) - c * v;
-        v += a * dt;
-        t += v * dt;
+        const raw = clamp((now - startT) / duration, 0, 1);
+        const eased = startP + (1 - startP) * (1 - Math.pow(1 - raw, 3));
+        applyPromote(eased);
 
-        applyPromoteFrame(t);
-
-        if (Math.abs(1 - t) < 0.002 && Math.abs(v) < 0.02) {
+        if (raw < 1) {
+          promoteRaf = requestAnimationFrame(step);
+        } else {
           activeCard.style.transform = '';
           activeCard.style.opacity = '';
-          applyPeekPose(0, 0, 0);
+          applyPeekPose(0, 0);
           promoteRaf = null;
-          return;
         }
-        promoteRaf = requestAnimationFrame(step);
       }
       promoteRaf = requestAnimationFrame(step);
     }
@@ -2785,39 +2675,48 @@
       const existing = cardStack.querySelectorAll('.word-card-outgoing');
       if (existing.length >= 2) existing[0].remove();
 
+      // Lock exact untransformed layout box BEFORE renderCard mutates activeCard height
+      const boxLeft = activeCard.offsetLeft;
+      const boxTop = activeCard.offsetTop;
+      const boxW = activeCard.offsetWidth;
+      const boxH = activeCard.offsetHeight;
+
       const ghost = activeCard.cloneNode(true);
       ghost.removeAttribute('id');
       ghost.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
       ghost.classList.remove('relative', 'z-10', 'dragging', 'enter-right', 'enter-left', 'enter-fade');
       ghost.classList.add('word-card-outgoing');
       ghost.setAttribute('aria-hidden', 'true');
+      ghost.style.left = `${boxLeft}px`;
+      ghost.style.top = `${boxTop}px`;
+      ghost.style.width = `${boxW}px`;
+      ghost.style.height = `${boxH}px`;
+      ghost.style.minHeight = '0';
 
       const m = computePoseMetrics(startX, startY, false);
-      ghost.style.transform = `translate3d(${startX.toFixed(2)}px, ${startY.toFixed(2)}px, 0) rotate(${m.rotZ.toFixed(2)}deg) scale(1)`;
+      ghost.style.transform = `translate3d(${startX.toFixed(2)}px, ${startY.toFixed(2)}px, 0) rotate(${m.rot.toFixed(2)}deg)`;
       ghost.style.opacity = m.opacity.toFixed(3);
       cardStack.appendChild(ghost);
-      const reduced = prefersReducedMotion();
-      const duration = reduced ? 90 : 255;
-      const travelX = dir * Math.min(540, Math.max(340, window.innerWidth * 0.92));
-      const extraVelX = clamp(vx * 0.16, -180, 180);
-      const endX = Math.abs(startX + extraVelX) > Math.abs(travelX) ? (startX + extraVelX) : (travelX + extraVelX * 0.35);
-      const endY = startY + clamp(vy * 0.14, -90, 90) + 26;
-      const startRot = m.rotZ;
-      const endRot = dir * (15 + Math.min(8, Math.abs(vx) / 220));
+
+      const duration = prefersReducedMotion() ? 80 : 210;
+      const travelX = dir * Math.min(500, Math.max(320, window.innerWidth * 0.9));
+      const velBoost = clamp(vx * 0.12, -140, 140);
+      const endX = Math.abs(startX + velBoost) > Math.abs(travelX) ? (startX + velBoost) : (travelX + velBoost * 0.25);
+      const endY = startY + clamp(vy * 0.1, -60, 60) + 18;
+      const startRot = m.rot;
+      const endRot = dir * 15;
       const startOpacity = m.opacity;
       const startT = performance.now();
 
       function step(now) {
         const rawP = clamp((now - startT) / duration, 0, 1);
-        // Smooth velocity-preserving cubic out-in ease
-        const ease = 1 - Math.pow(1 - rawP, 2.35);
+        const ease = 1 - Math.pow(1 - rawP, 2.4);
         const curX = startX + (endX - startX) * ease;
-        const curY = startY + (endY - startY) * ease + Math.sin(rawP * Math.PI) * -10;
+        const curY = startY + (endY - startY) * ease;
         const curRot = startRot + (endRot - startRot) * ease;
-        const curScale = 1 - rawP * 0.04;
-        const curOp = startOpacity * (1 - Math.pow(rawP, 1.45));
+        const curOp = startOpacity * (1 - Math.pow(rawP, 1.5));
 
-        ghost.style.transform = `translate3d(${curX.toFixed(2)}px, ${curY.toFixed(2)}px, 0) rotate(${curRot.toFixed(2)}deg) scale(${curScale.toFixed(4)})`;
+        ghost.style.transform = `translate3d(${curX.toFixed(2)}px, ${curY.toFixed(2)}px, 0) rotate(${curRot.toFixed(2)}deg)`;
         ghost.style.opacity = curOp.toFixed(3);
 
         if (rawP < 1) {
@@ -2829,7 +2728,7 @@
       requestAnimationFrame(step);
     }
 
-    function commitCardTransition(dir, callback, startVx = dir * 640, startVy = -40) {
+    function commitCardTransition(dir, callback, startVx = dir * 560, startVy = -20) {
       cancelAllSprings();
       const startX = cardX;
       const startY = cardY;
@@ -2848,28 +2747,38 @@
     function animateNext() {
       if (!getCurrentDeck().length) return;
       haptic(6);
-      commitCardTransition(-1, () => goNext('stack-promote'), -720, -35);
+      commitCardTransition(-1, () => goNext('stack-promote'), -640, -20);
     }
 
     function animatePrev() {
       if (!getCurrentDeck().length) return;
       haptic(6);
-      commitCardTransition(1, () => goPrev('stack-promote'), 720, -35);
+      commitCardTransition(1, () => goPrev('stack-promote'), 640, -20);
     }
 
     function computeReleaseVelocity() {
       const now = performance.now();
-      while (velSamples.length > 2 && now - velSamples[0].t > 85) {
+      while (velSamples.length > 2 && now - velSamples[0].t > 120) {
         velSamples.shift();
       }
-      if (velSamples.length < 2) return { vx: 0, vy: 0 };
+      if (velSamples.length < 2) return { vx: 0, vy: 0, peakVx: 0 };
+
       const first = velSamples[0];
       const last = velSamples[velSamples.length - 1];
       const dt = Math.max(0.012, (last.t - first.t) / 1000);
-      return {
-        vx: (last.x - first.x) / dt,
-        vy: (last.y - first.y) / dt
-      };
+      const vx = (last.x - first.x) / dt;
+      const vy = (last.y - first.y) / dt;
+
+      // Capture peak directional segment speed so brief finger deceleration on liftoff never kills a flick
+      let peakVx = vx;
+      for (let i = 1; i < velSamples.length; i++) {
+        const segDt = (velSamples[i].t - velSamples[i - 1].t) / 1000;
+        if (segDt >= 0.005) {
+          const segVx = (velSamples[i].x - velSamples[i - 1].x) / segDt;
+          if (Math.abs(segVx) > Math.abs(peakVx)) peakVx = segVx;
+        }
+      }
+      return { vx, vy, peakVx };
     }
 
     activeCard.addEventListener('pointerdown', (e) => {
@@ -2881,21 +2790,19 @@
       pointerId = e.pointerId;
       dragStartX = e.clientX;
       dragStartY = e.clientY;
+      dragStartTime = performance.now();
       originX = cardX;
       originY = cardY;
       wasOverThreshold = Math.abs(cardX) >= getDragBounds().commitThreshold;
 
-      const rect = activeCard.getBoundingClientRect();
-      grabRelY = rect.height > 0 ? clamp(((e.clientY - rect.top) / rect.height) * 2 - 1, -1, 1) : 0;
-
       // If catching the card mid-spring, engage immediately without jumping
-      dragEngaged = Math.hypot(cardX, cardY) > 6;
+      dragEngaged = Math.hypot(cardX, cardY) > 5;
       if (dragEngaged) {
         activeCard.classList.add('dragging');
         try { activeCard.setPointerCapture(pointerId); } catch (_) {}
       }
 
-      velSamples = [{ x: cardX, y: cardY, t: performance.now() }];
+      velSamples = [{ x: e.clientX, y: e.clientY, t: dragStartTime }];
     });
 
     activeCard.addEventListener('pointermove', (e) => {
@@ -2904,7 +2811,7 @@
       const rawDy = e.clientY - dragStartY;
 
       if (!dragEngaged) {
-        if (Math.hypot(rawDx, rawDy) < 6) return;
+        if (Math.hypot(rawDx, rawDy) < 5) return;
         dragEngaged = true;
         activeCard.classList.add('dragging');
         try { activeCard.setPointerCapture(pointerId); } catch (_) {}
@@ -2912,11 +2819,11 @@
 
       const b = getDragBounds();
       cardX = rubberBand(originX + rawDx, b.linearZoneX, b.maxExtentX);
-      cardY = rubberBand(originY + rawDy, b.linearZoneY, b.maxExtentY);
+      cardY = rubberBand(originY + rawDy * 0.35, b.linearZoneY, b.maxExtentY);
 
       const now = performance.now();
-      velSamples.push({ x: cardX, y: cardY, t: now });
-      while (velSamples.length > 6 && now - velSamples[0].t > 95) {
+      velSamples.push({ x: e.clientX, y: e.clientY, t: now });
+      while (velSamples.length > 8 && now - velSamples[0].t > 130) {
         velSamples.shift();
       }
 
@@ -2941,35 +2848,39 @@
         } else {
           activeCard.style.transform = '';
           activeCard.style.opacity = '';
-          applyPeekPose(0, 0, 0);
+          applyPeekPose(0, 0);
         }
         return;
       }
 
-      suppressClickUntil = performance.now() + 260;
+      suppressClickUntil = performance.now() + 240;
 
-      const { vx, vy } = computeReleaseVelocity();
+      const elapsed = performance.now() - dragStartTime;
+      const { vx, vy, peakVx } = computeReleaseVelocity();
+      const effectiveVx = Math.sign(peakVx) === Math.sign(cardX) && Math.abs(peakVx) > Math.abs(vx) ? peakVx : vx;
       const { commitThreshold } = getDragBounds();
-      const isQuickFlick = Math.abs(vx) > 520 && Math.abs(cardX) > 22 && Math.sign(vx) === Math.sign(cardX);
-      const commitRight = cardX >= commitThreshold || (isQuickFlick && vx > 0);
-      const commitLeft = cardX <= -commitThreshold || (isQuickFlick && vx < 0);
+
+      const isQuickFlick = (Math.abs(effectiveVx) > 220 && Math.abs(cardX) > 16 && Math.sign(effectiveVx) === Math.sign(cardX))
+        || (elapsed < 220 && Math.abs(cardX) > 26);
+      const commitRight = cardX >= commitThreshold || (isQuickFlick && cardX > 0);
+      const commitLeft = cardX <= -commitThreshold || (isQuickFlick && cardX < 0);
 
       if (state.sortMode && (commitRight || commitLeft)) {
         const cur = getCurrentWord();
         if (commitRight && cur) {
-          commitCardTransition(1, () => markMastered(cur, 'stack-promote'), vx, vy);
+          commitCardTransition(1, () => markMastered(cur, 'stack-promote'), effectiveVx, vy);
         } else if (commitLeft && cur) {
-          commitCardTransition(-1, () => queueReviewSoon(cur, 'stack-promote'), vx, vy);
+          commitCardTransition(-1, () => queueReviewSoon(cur, 'stack-promote'), effectiveVx, vy);
         }
       } else if (!state.sortMode && commitLeft) {
         haptic(8);
-        commitCardTransition(-1, () => goNext('stack-promote'), vx, vy);
+        commitCardTransition(-1, () => goNext('stack-promote'), effectiveVx, vy);
       } else if (!state.sortMode && commitRight) {
         haptic(8);
-        commitCardTransition(1, () => goPrev('stack-promote'), vx, vy);
+        commitCardTransition(1, () => goPrev('stack-promote'), effectiveVx, vy);
       } else {
         wasOverThreshold = false;
-        startSnapBackSpring(vx, vy);
+        startSnapBackSpring(vx, vy * 0.35);
       }
     }
 
