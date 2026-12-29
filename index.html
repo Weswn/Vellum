@@ -233,13 +233,15 @@
     .word-card.swipe-ready {
       border-color: var(--accent);
     }
-    .word-card-outgoing {
+    .word-card-outgoing,
+    .word-card-incoming {
       position: absolute !important;
       z-index: 25 !important;
       margin: 0 !important;
       pointer-events: none !important;
       transition: none !important;
       will-change: transform, opacity;
+      overflow: hidden;
     }
     .word-card-peek {
       background: var(--surface-peek);
@@ -610,6 +612,9 @@
           <article id="active-card" class="word-card relative z-10 w-full min-h-[395px] sm:min-h-[435px] rounded-[26px] sm:rounded-[28px] p-4 sm:p-6 flex flex-col justify-between">
             <!-- Populated dynamically -->
           </article>
+
+          <!-- Incoming Previous Word Page (slides in smoothly from the left on backward swipe) -->
+          <div id="incoming-prev-card" aria-hidden="true" class="word-card word-card-incoming hidden rounded-[26px] sm:rounded-[28px] p-4 sm:p-6 flex flex-col justify-between"></div>
         </div>
 
         <!-- Desktop Next Arrow -->
@@ -899,7 +904,7 @@
       <div class="px-6 py-4 border-t flex items-center justify-between gap-3" style="border-color: var(--border);">
         <div class="flex items-center gap-2">
           <span id="menu-match-count" class="font-mono-meta text-[11px]" style="color: var(--ink-faint);">60 words match</span>
-          <span class="font-mono-meta text-[10px] opacity-55" style="color: var(--ink-faint);">· v13</span>
+          <span class="font-mono-meta text-[10px] opacity-55" style="color: var(--ink-faint);">· v14</span>
         </div>
         <div class="flex items-center gap-2">
           <button id="reset-filters-btn" type="button" class="text-xs underline px-2 py-1" style="color: var(--ink-soft);">Reset</button>
@@ -1718,6 +1723,7 @@
     const swipeStage = document.getElementById('swipe-stage');
     const cardStack = document.getElementById('card-stack');
     const activeCard = document.getElementById('active-card');
+    const incomingPrevCard = document.getElementById('incoming-prev-card');
     const peek1 = document.getElementById('peek-back-1');
     const peek2 = document.getElementById('peek-back-2');
     const progressLabel = document.getElementById('progress-label');
@@ -2522,7 +2528,10 @@
     let wasOverThreshold = false;
     let suppressClickUntil = 0;
     let lastCommitProgress = 0;
+    let lastSlideInStart = null;
     let peekPreviewKey = '';
+    let incomingPrevKey = '';
+    let incomingPrevVisible = false;
     let velSamples = [];
 
     function cancelAllSprings() {
@@ -2531,27 +2540,11 @@
       if (promoteRaf) { cancelAnimationFrame(promoteRaf); promoteRaf = null; }
     }
 
-    function renderPeekPreview(direction = 'next') {
-      const deck = getCurrentDeck();
-      if (!peek1 || deck.length <= 1) {
-        if (peek1) peek1.innerHTML = '';
-        peekPreviewKey = '';
-        return;
-      }
-      const targetIdx = direction === 'prev'
-        ? (state.index - 1 + deck.length) % deck.length
-        : (state.index + 1) % deck.length;
-      const entry = deck[targetIdx];
-      if (!entry) return;
-
+    function buildPreviewCardHtml(entry) {
       const isBlurred = state.recallMode && !state.revealedIds.has(entry.id);
-      const key = `${entry.id}:${isBlurred ? 1 : 0}`;
-      if (peekPreviewKey === key) return;
-      peekPreviewKey = key;
-
       const meta = TIER_META[entry.tier];
       const sizeClass = getWordSizeClass(entry.word);
-      peek1.innerHTML = `
+      return `
         <div class="flex items-center justify-between gap-2 flex-wrap">
           <span class="font-mono-meta text-[10px] uppercase tracking-[0.15em] px-2.5 py-1 rounded-full font-medium whitespace-nowrap"
             style="background: var(--accent-soft); color: var(--accent);">
@@ -2609,6 +2602,71 @@
       `;
     }
 
+    function renderPeekPreview(direction = 'next') {
+      const deck = getCurrentDeck();
+      if (!peek1 || deck.length <= 1) {
+        if (peek1) peek1.innerHTML = '';
+        peekPreviewKey = '';
+        return;
+      }
+      const targetIdx = direction === 'prev'
+        ? (state.index - 1 + deck.length) % deck.length
+        : (state.index + 1) % deck.length;
+      const entry = deck[targetIdx];
+      if (!entry) return;
+
+      const isBlurred = state.recallMode && !state.revealedIds.has(entry.id);
+      const key = `${entry.id}:${isBlurred ? 1 : 0}`;
+      if (peekPreviewKey === key) return;
+      peekPreviewKey = key;
+      peek1.innerHTML = buildPreviewCardHtml(entry);
+    }
+
+    function ensureIncomingPrevCard() {
+      const deck = getCurrentDeck();
+      if (!incomingPrevCard || deck.length <= 1) return false;
+      const prevIdx = (state.index - 1 + deck.length) % deck.length;
+      const entry = deck[prevIdx];
+      if (!entry) return false;
+
+      const isBlurred = state.recallMode && !state.revealedIds.has(entry.id);
+      const key = `${entry.id}:${isBlurred ? 1 : 0}`;
+      if (incomingPrevKey !== key) {
+        incomingPrevKey = key;
+        incomingPrevCard.innerHTML = buildPreviewCardHtml(entry);
+      }
+      if (!incomingPrevVisible) {
+        incomingPrevCard.style.left = `${activeCard.offsetLeft}px`;
+        incomingPrevCard.style.top = `${activeCard.offsetTop}px`;
+        incomingPrevCard.style.width = `${activeCard.offsetWidth}px`;
+        incomingPrevCard.style.height = `${activeCard.offsetHeight}px`;
+        incomingPrevCard.style.minHeight = '0';
+        incomingPrevCard.classList.remove('hidden');
+        incomingPrevVisible = true;
+      }
+      return true;
+    }
+
+    function hideIncomingPrevCard() {
+      if (!incomingPrevCard || !incomingPrevVisible) return;
+      incomingPrevCard.classList.add('hidden');
+      incomingPrevCard.classList.remove('swipe-ready');
+      incomingPrevCard.style.transform = '';
+      incomingPrevCard.style.opacity = '';
+      incomingPrevVisible = false;
+    }
+
+    function computeIncomingPrevPose(x, y) {
+      const cardW = activeCard.offsetWidth || 340;
+      const startOff = -Math.min(cardW * 0.72, 265);
+      const tuckP = clamp(x / Math.min(cardW * 0.56, 200), 0, 1);
+      const incX = Math.min(0, startOff + x * 1.32);
+      const incY = y * 0.35;
+      const incRot = clamp((incX / cardW) * 14, -10, 0);
+      const incOp = clamp(0.18 + (x / 36) * 0.82, 0, 1);
+      return { incX, incY, incRot, incOp, tuckP };
+    }
+
     function applyPeekPose(progress, x = 0) {
       const p = clamp(progress, 0, 1);
       const p1x = (-x * 0.015).toFixed(2);
@@ -2627,8 +2685,26 @@
       peek2.style.opacity = p2o;
     }
 
+    function applyPeekTuck(tuckP) {
+      const p = clamp(tuckP, 0, 1);
+      // Tuck peek1 smoothly down toward peek2 as current card tucks into peek1's slot
+      const p1y = (7 + p * 8).toFixed(2);
+      const p1s = (0.96 - p * 0.04).toFixed(4);
+      const p1r = (1.0 - p * 2.8).toFixed(2);
+      const p1o = (0.78 - p * 0.33).toFixed(3);
+      peek1.style.transform = `translate3d(0, ${p1y}px, 0) scale(${p1s}) rotate(${p1r}deg)`;
+      peek1.style.opacity = p1o;
+
+      const p2y = (15 + p * 4).toFixed(2);
+      const p2s = (0.92 - p * 0.025).toFixed(4);
+      const p2o = (0.45 - p * 0.15).toFixed(3);
+      peek2.style.transform = `translate3d(0, ${p2y}px, 0) scale(${p2s}) rotate(-1.8deg)`;
+      peek2.style.opacity = p2o;
+    }
+
     function clearDragStamps() {
       activeCard.classList.remove('tint-known', 'tint-again', 'swipe-ready');
+      if (incomingPrevCard) incomingPrevCard.classList.remove('swipe-ready');
       const sk = document.getElementById('stamp-known');
       const sa = document.getElementById('stamp-again');
       if (sk) sk.style.opacity = '0';
@@ -2646,17 +2722,47 @@
 
     function applyCardPose(x, y, interactive = true) {
       const m = computePoseMetrics(x, y, interactive);
+
+      // Symmetrical Backward Drag-In (Browse Mode dragging right):
+      // Previous card slides smoothly IN from the left onto the top while active card tucks down underneath!
+      if (!state.sortMode && x > 0 && ensureIncomingPrevCard()) {
+        const prev = computeIncomingPrevPose(x, y);
+        incomingPrevCard.style.transform =
+          `translate3d(${prev.incX.toFixed(2)}px, ${prev.incY.toFixed(2)}px, 0) rotate(${prev.incRot.toFixed(2)}deg)`;
+        incomingPrevCard.style.opacity = prev.incOp.toFixed(3);
+
+        // Tuck active card cleanly down into peek1's resting slot
+        const acY = (prev.tuckP * 7).toFixed(2);
+        const acS = (1 - prev.tuckP * 0.04).toFixed(4);
+        const acR = (prev.tuckP * 1.0).toFixed(2);
+        const acO = (1 - prev.tuckP * 0.22).toFixed(3);
+        activeCard.style.transform = `translate3d(0, ${acY}px, 0) scale(${acS}) rotate(${acR}deg)`;
+        activeCard.style.opacity = acO;
+        activeCard.classList.remove('swipe-ready');
+
+        applyPeekTuck(prev.tuckP);
+
+        if (interactive) {
+          const over = x >= m.commitThreshold;
+          incomingPrevCard.classList.toggle('swipe-ready', over);
+          if (!wasOverThreshold && over) {
+            wasOverThreshold = true;
+            haptic(5);
+          } else if (wasOverThreshold && x < m.commitThreshold * 0.72) {
+            wasOverThreshold = false;
+          }
+        }
+        return;
+      }
+
+      // Forward Drag (or Sort Mode drag): active card glides directly under thumb
+      hideIncomingPrevCard();
       activeCard.style.transform =
         `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) rotate(${m.rot.toFixed(2)}deg) scale(${m.scale.toFixed(4)})`;
       activeCard.style.opacity = m.opacity.toFixed(3);
 
-      // Dynamically mirror the actual upcoming card under the active card based on drag direction
       if (interactive) {
-        if (!state.sortMode && x > 4) {
-          renderPeekPreview('prev');
-        } else if (x <= 0) {
-          renderPeekPreview('next');
-        }
+        renderPeekPreview('next');
       }
 
       applyPeekPose(m.progress, x);
@@ -2701,11 +2807,13 @@
 
     function startSnapBackSpring(initVx, initVy) {
       cancelAllSprings();
+      const fromRightBrowse = !state.sortMode && cardX > 0;
       cardVx = clamp(initVx, -1300, 1300);
       cardVy = clamp(initVy, -800, 800);
       const reduced = prefersReducedMotion();
       const k = reduced ? 560 : 460;
-      const c = reduced ? 48 : 33;
+      // Critically damped when gliding incoming-prev back off-left so it never flips sign
+      const c = (reduced || fromRightBrowse) ? 45 : 33;
       let lastT = performance.now();
 
       function step(now) {
@@ -2718,11 +2826,13 @@
         cardVy += ay * dt;
         cardX += cardVx * dt;
         cardY += cardVy * dt;
+        if (fromRightBrowse && cardX < 0) { cardX = 0; cardVx = 0; }
 
         applyCardPose(cardX, cardY, false);
 
         if (Math.abs(cardX) < 0.25 && Math.abs(cardY) < 0.25 && Math.abs(cardVx) < 5 && Math.abs(cardVy) < 5) {
           cardX = 0; cardY = 0; cardVx = 0; cardVy = 0;
+          hideIncomingPrevCard();
           activeCard.style.transform = '';
           activeCard.style.opacity = '';
           clearDragStamps();
@@ -2781,6 +2891,8 @@
 
     function startSlideInFromLeft() {
       if (promoteRaf) { cancelAnimationFrame(promoteRaf); promoteRaf = null; }
+      const init = lastSlideInStart;
+      lastSlideInStart = null;
       if (prefersReducedMotion()) {
         activeCard.style.transform = '';
         activeCard.style.opacity = '';
@@ -2789,19 +2901,25 @@
       }
 
       const startT = performance.now();
-      const duration = 220;
-      const startX = -Math.min(180, window.innerWidth * 0.42);
+      const duration = init ? 185 : 210;
+      const startX = init ? init.x : -Math.min(200, window.innerWidth * 0.48);
+      const startY = init ? init.y : 0;
+      const startRot = init ? init.rot : -5;
+      const startOp = init ? init.opacity : 0.42;
+      const startTuck = init ? init.tuckP : 0;
 
       function applyFrame(p) {
         const inv = 1 - p;
         const cx = startX * inv;
-        const cy = 8 * inv;
-        const cr = -5 * inv;
-        const cs = 0.97 + 0.03 * p;
-        const co = 0.45 + 0.55 * p;
-        activeCard.style.transform = `translate3d(${cx.toFixed(2)}px, ${cy.toFixed(2)}px, 0) rotate(${cr.toFixed(2)}deg) scale(${cs.toFixed(4)})`;
+        const cy = startY * inv;
+        const cr = startRot * inv;
+        const co = startOp + (1 - startOp) * p;
+        activeCard.style.transform = `translate3d(${cx.toFixed(2)}px, ${cy.toFixed(2)}px, 0) rotate(${cr.toFixed(2)}deg)`;
         activeCard.style.opacity = co.toFixed(3);
-        applyPeekPose(inv * 0.65, 0);
+
+        // Gently finish tucking the card we just stepped back from into peek1's resting pose
+        const tuckRem = (1 - startTuck) * inv;
+        applyPeekPose(tuckRem, 0);
       }
 
       applyFrame(0);
@@ -2854,9 +2972,9 @@
       const travelX = dir * Math.min(480, Math.max(300, window.innerWidth * 0.88));
       const velBoost = clamp(vx * 0.11, -130, 130);
       const endX = Math.abs(startX + velBoost) > Math.abs(travelX) ? (startX + velBoost) : (travelX + velBoost * 0.25);
-      const endY = startY + clamp(vy * 0.08, -45, 45) + 14;
+      const endY = startY + clamp(vy * 0.06, -32, 32);
       const startRot = m.rot;
-      const endRot = dir * 14;
+      const endRot = dir * 13;
       const startOpacity = m.opacity;
       const startT = performance.now();
 
@@ -2880,8 +2998,9 @@
       requestAnimationFrame(step);
     }
 
-    function commitCardTransition(dir, callback, startVx = dir * 560, startVy = -18) {
+    function commitCardTransition(dir, callback, startVx = dir * 560, startVy = 0) {
       cancelAllSprings();
+      hideIncomingPrevCard();
       const startX = cardX;
       const startY = cardY;
       const m = computePoseMetrics(startX, startY, false);
@@ -2900,13 +3019,15 @@
       if (!getCurrentDeck().length) return;
       haptic(6);
       renderPeekPreview('next');
-      commitCardTransition(-1, () => goNext('stack-promote'), -640, -18);
+      commitCardTransition(-1, () => goNext('stack-promote'), -640, 0);
     }
 
     function animatePrev() {
       if (!getCurrentDeck().length) return;
       haptic(6);
       cancelAllSprings();
+      hideIncomingPrevCard();
+      lastSlideInStart = null;
       cardX = 0; cardY = 0; cardVx = 0; cardVy = 0;
       wasOverThreshold = false;
       clearDragStamps();
@@ -3019,6 +3140,7 @@
         if (Math.hypot(cardX, cardY) > 0.5) {
           startSnapBackSpring(0, 0);
         } else {
+          hideIncomingPrevCard();
           activeCard.style.transform = '';
           activeCard.style.opacity = '';
           applyPeekPose(0, 0);
@@ -3053,8 +3175,19 @@
         commitCardTransition(-1, () => goNext('stack-promote'), effectiveVx, vy);
       } else if (!state.sortMode && commitRight) {
         haptic(8);
-        renderPeekPreview('prev');
-        commitCardTransition(1, () => goPrev('stack-promote'), effectiveVx, vy);
+        const prevPose = computeIncomingPrevPose(cardX, cardY);
+        lastSlideInStart = {
+          x: prevPose.incX,
+          y: prevPose.incY,
+          rot: prevPose.incRot,
+          opacity: prevPose.incOp,
+          tuckP: prevPose.tuckP
+        };
+        hideIncomingPrevCard();
+        cardX = 0; cardY = 0; cardVx = 0; cardVy = 0;
+        wasOverThreshold = false;
+        clearDragStamps();
+        goPrev('slide-in-left');
       } else {
         wasOverThreshold = false;
         startSnapBackSpring(vx, vy * 0.3);
