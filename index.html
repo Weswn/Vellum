@@ -158,6 +158,7 @@
       padding: 0;
       min-height: 100vh;
       overflow-x: hidden;
+      overscroll-behavior: none;
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
       background-color: var(--bg-base);
       color: var(--ink);
@@ -580,7 +581,7 @@
     </nav>
 
     <!-- Main Swipe Stage -->
-    <main id="swipe-stage" class="flex-1 flex flex-col items-center justify-center w-full select-none" style="touch-action: pan-y;">
+    <main id="swipe-stage" class="flex-1 flex flex-col items-center justify-center w-full select-none" style="touch-action: none;">
 
       <!-- Tier Subtitle Caption -->
       <div class="text-center mb-3 px-2">
@@ -896,7 +897,10 @@
       </div>
 
       <div class="px-6 py-4 border-t flex items-center justify-between gap-3" style="border-color: var(--border);">
-        <span id="menu-match-count" class="font-mono-meta text-[11px]" style="color: var(--ink-faint);">60 words match</span>
+        <div class="flex items-center gap-2">
+          <span id="menu-match-count" class="font-mono-meta text-[11px]" style="color: var(--ink-faint);">60 words match</span>
+          <span class="font-mono-meta text-[10px] opacity-55" style="color: var(--ink-faint);">· v13</span>
+        </div>
         <div class="flex items-center gap-2">
           <button id="reset-filters-btn" type="button" class="text-xs underline px-2 py-1" style="color: var(--ink-soft);">Reset</button>
           <button id="apply-menu-btn" type="button"
@@ -2494,10 +2498,10 @@
 
     function getDragBounds() {
       const cardW = activeCard.offsetWidth || 340;
-      const commitThreshold = clamp(cardW * 0.095, 28, 38);
-      const linearZoneX = clamp(cardW * 0.38, 125, 175);
-      const maxExtentX = clamp(window.innerWidth * 0.56, 195, 275);
-      return { commitThreshold, linearZoneX, maxExtentX, linearZoneY: 14, maxExtentY: 34 };
+      const commitThreshold = clamp(cardW * 0.065, 22, 28);
+      const linearZoneX = clamp(cardW * 0.42, 140, 190);
+      const maxExtentX = clamp(window.innerWidth * 0.58, 200, 280);
+      return { commitThreshold, linearZoneX, maxExtentX, linearZoneY: 12, maxExtentY: 30 };
     }
 
     let cardX = 0;
@@ -2936,83 +2940,80 @@
     }
 
     const dragTarget = swipeStage || activeCard;
+    let activeInputKind = null; // 'touch' | 'mouse'
+    let lastTouchTime = 0;
 
-    dragTarget.addEventListener('pointerdown', (e) => {
-      if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
-      if (!getCurrentDeck().length) return;
-      if (e.target && e.target.closest('button, a, input, textarea, select')) return;
+    function beginDrag(kind, id, clientX, clientY, targetEl) {
+      if (!getCurrentDeck().length) return false;
+      if (targetEl && targetEl.closest('button, a, input, textarea, select')) return false;
 
       cancelAllSprings();
+      activeInputKind = kind;
       pointerActive = true;
-      pointerId = e.pointerId;
-      dragStartX = e.clientX;
-      dragStartY = e.clientY;
+      pointerId = id;
+      dragStartX = clientX;
+      dragStartY = clientY;
       dragStartTime = performance.now();
       originX = cardX;
       originY = cardY;
       wasOverThreshold = Math.abs(cardX) >= getDragBounds().commitThreshold;
 
       // If catching the card mid-spring, engage immediately without jumping
-      dragEngaged = Math.hypot(cardX, cardY) > 4;
-      if (dragEngaged) {
-        activeCard.classList.add('dragging');
-        try { dragTarget.setPointerCapture(pointerId); } catch (_) {}
-      }
+      dragEngaged = Math.hypot(cardX, cardY) > 3;
+      if (dragEngaged) activeCard.classList.add('dragging');
 
-      velSamples = [{ x: e.clientX, y: e.clientY, t: dragStartTime }];
-    });
+      velSamples = [{ x: clientX, y: clientY, t: dragStartTime }];
+      return true;
+    }
 
-    dragTarget.addEventListener('pointermove', (e) => {
-      if (!pointerActive || e.pointerId !== pointerId) return;
-      const rawDx = e.clientX - dragStartX;
-      const rawDy = e.clientY - dragStartY;
+    function updateDrag(clientX, clientY) {
+      const rawDx = clientX - dragStartX;
+      const rawDy = clientY - dragStartY;
 
       if (!dragEngaged) {
-        if (Math.hypot(rawDx, rawDy) < 3) return;
+        if (Math.hypot(rawDx, rawDy) < 2) return false;
         dragEngaged = true;
         activeCard.classList.add('dragging');
-        try { dragTarget.setPointerCapture(pointerId); } catch (_) {}
       }
 
       const b = getDragBounds();
       cardX = rubberBand(originX + rawDx, b.linearZoneX, b.maxExtentX);
-      cardY = rubberBand(originY + rawDy * 0.28, b.linearZoneY, b.maxExtentY);
+      cardY = rubberBand(originY + rawDy * 0.25, b.linearZoneY, b.maxExtentY);
 
       const now = performance.now();
-      velSamples.push({ x: e.clientX, y: e.clientY, t: now });
+      velSamples.push({ x: clientX, y: clientY, t: now });
       while (velSamples.length > 8 && now - velSamples[0].t > 140) {
         velSamples.shift();
       }
 
       if (!dragRaf) dragRaf = requestAnimationFrame(applyDragFrame);
-    });
+      return true;
+    }
 
-    function finishDrag(e) {
+    function endDrag(finalClientX, finalClientY) {
       if (!pointerActive) return;
-      if (e && e.pointerId !== undefined && e.pointerId !== pointerId) return;
 
       const now = performance.now();
       let wasDragged = dragEngaged;
 
-      // Capture final pointerup coordinates so rapid 1-2 frame mobile flicks are NEVER dropped
-      if (e && e.type === 'pointerup' && typeof e.clientX === 'number') {
-        const finalRawDx = e.clientX - dragStartX;
-        const finalRawDy = e.clientY - dragStartY;
+      if (typeof finalClientX === 'number' && typeof finalClientY === 'number') {
+        const finalRawDx = finalClientX - dragStartX;
+        const finalRawDy = finalClientY - dragStartY;
         const b = getDragBounds();
-        if (wasDragged || (Math.abs(finalRawDx) >= 12 && Math.abs(finalRawDx) >= Math.abs(finalRawDy))) {
+        if (wasDragged || (Math.abs(finalRawDx) >= 10 && Math.abs(finalRawDx) >= Math.abs(finalRawDy))) {
           wasDragged = true;
           cardX = rubberBand(originX + finalRawDx, b.linearZoneX, b.maxExtentX);
-          cardY = rubberBand(originY + finalRawDy * 0.28, b.linearZoneY, b.maxExtentY);
-          velSamples.push({ x: e.clientX, y: e.clientY, t: now });
+          cardY = rubberBand(originY + finalRawDy * 0.25, b.linearZoneY, b.maxExtentY);
+          velSamples.push({ x: finalClientX, y: finalClientY, t: now });
         }
       }
 
       pointerActive = false;
       dragEngaged = false;
+      activeInputKind = null;
+      pointerId = null;
       if (dragRaf) { cancelAnimationFrame(dragRaf); dragRaf = null; }
       activeCard.classList.remove('dragging');
-      try { if (pointerId !== null && dragTarget.hasPointerCapture(pointerId)) dragTarget.releasePointerCapture(pointerId); } catch (_) {}
-      pointerId = null;
 
       if (!wasDragged) {
         if (Math.hypot(cardX, cardY) > 0.5) {
@@ -3035,8 +3036,8 @@
       if (Math.sign(totalVx) === Math.sign(cardX) && Math.abs(totalVx) > Math.abs(effectiveVx)) effectiveVx = totalVx;
 
       const { commitThreshold } = getDragBounds();
-      const isQuickFlick = (Math.abs(effectiveVx) >= 130 && Math.abs(cardX) >= 14 && Math.sign(effectiveVx) === Math.sign(cardX))
-        || (elapsed < 280 && Math.abs(cardX) >= 20);
+      const isQuickFlick = (Math.abs(effectiveVx) >= 100 && Math.abs(cardX) >= 12 && Math.sign(effectiveVx) === Math.sign(cardX))
+        || (elapsed < 300 && Math.abs(cardX) >= 15);
       const commitRight = cardX >= commitThreshold || (isQuickFlick && cardX > 0);
       const commitLeft = cardX <= -commitThreshold || (isQuickFlick && cardX < 0);
 
@@ -3060,10 +3061,61 @@
       }
     }
 
-    dragTarget.addEventListener('pointerup', finishDrag);
-    dragTarget.addEventListener('pointercancel', finishDrag);
-    dragTarget.addEventListener('lostpointercapture', () => {
-      if (pointerActive && dragEngaged) finishDrag();
+    function findTouchById(touchList, id) {
+      for (let i = 0; i < touchList.length; i++) {
+        if (touchList[i].identifier === id) return touchList[i];
+      }
+      return null;
+    }
+
+    // Native Touch Events (rock-solid on Android Chrome — zero pointer-capture drops)
+    dragTarget.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) return;
+      lastTouchTime = performance.now();
+      const t = e.touches[0];
+      beginDrag('touch', t.identifier, t.clientX, t.clientY, e.target);
+    }, { passive: true });
+
+    window.addEventListener('touchmove', (e) => {
+      if (!pointerActive || activeInputKind !== 'touch') return;
+      const t = findTouchById(e.touches, pointerId);
+      if (!t) return;
+      if (updateDrag(t.clientX, t.clientY) && e.cancelable) {
+        e.preventDefault();
+      }
+    }, { passive: false });
+
+    window.addEventListener('touchend', (e) => {
+      lastTouchTime = performance.now();
+      if (!pointerActive || activeInputKind !== 'touch') return;
+      const t = findTouchById(e.changedTouches, pointerId);
+      if (!t && e.touches.length > 0) return;
+      endDrag(t ? t.clientX : undefined, t ? t.clientY : undefined);
+    }, { passive: true });
+
+    window.addEventListener('touchcancel', (e) => {
+      lastTouchTime = performance.now();
+      if (!pointerActive || activeInputKind !== 'touch') return;
+      const t = findTouchById(e.changedTouches, pointerId);
+      if (!t && e.touches.length > 0) return;
+      endDrag(t ? t.clientX : undefined, t ? t.clientY : undefined);
+    }, { passive: true });
+
+    // Desktop Mouse Events (window-level tracking, ignores post-touch synthetic mouse events)
+    dragTarget.addEventListener('mousedown', (e) => {
+      if (performance.now() - lastTouchTime < 650) return;
+      if (e.button !== 0) return;
+      beginDrag('mouse', 'mouse', e.clientX, e.clientY, e.target);
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!pointerActive || activeInputKind !== 'mouse') return;
+      updateDrag(e.clientX, e.clientY);
+    });
+
+    window.addEventListener('mouseup', (e) => {
+      if (!pointerActive || activeInputKind !== 'mouse') return;
+      endDrag(e.clientX, e.clientY);
     });
 
     // =========================================================================
@@ -3469,8 +3521,19 @@
     renderTierChrome();
     renderCard('enter-fade');
     if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) {
+      const hadController = !!navigator.serviceWorker.controller;
+      let swReloading = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!hadController || swReloading) return;
+        swReloading = true;
+        window.location.reload();
+      });
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').catch(() => {});
+        navigator.serviceWorker.register('./sw.js').then((reg) => {
+          document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') reg.update().catch(() => {});
+          });
+        }).catch(() => {});
       });
     }
   </script>
