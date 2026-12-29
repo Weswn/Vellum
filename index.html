@@ -220,7 +220,7 @@
       -webkit-user-select: none;
       cursor: grab;
       will-change: transform, opacity;
-      transform-origin: 50% 60%;
+      transform-origin: 50% 62%;
     }
     .word-card.dragging {
       cursor: grabbing;
@@ -228,6 +228,9 @@
       box-shadow:
         0 32px 70px -18px rgba(0, 0, 0, 0.26),
         0 8px 22px -6px rgba(0, 0, 0, 0.12);
+    }
+    .word-card.swipe-ready {
+      border-color: var(--accent);
     }
     .word-card-outgoing {
       position: absolute !important;
@@ -244,6 +247,11 @@
       will-change: transform, opacity;
       transition: background 0.4s ease, border-color 0.4s ease;
       pointer-events: none;
+      overflow: hidden;
+    }
+    .word-card-peek-live {
+      background: var(--surface);
+      box-shadow: var(--shadow-card);
     }
 
     /* Dynamic subtle word highlight in sentence */
@@ -572,7 +580,7 @@
     </nav>
 
     <!-- Main Swipe Stage -->
-    <main class="flex-1 flex flex-col items-center justify-center w-full">
+    <main id="swipe-stage" class="flex-1 flex flex-col items-center justify-center w-full select-none" style="touch-action: pan-y;">
 
       <!-- Tier Subtitle Caption -->
       <div class="text-center mb-3 px-2">
@@ -594,8 +602,8 @@
         <!-- Card Stack Container -->
         <div id="card-stack" class="card-stack-stage relative w-full max-w-[460px] min-h-[395px] sm:min-h-[435px] flex items-center justify-center">
           <!-- Peeking background cards -->
-          <div id="peek-back-2" class="word-card-peek absolute inset-0 rounded-[28px]" style="transform: translate3d(0, 16px, 0) scale(0.915) rotate(-2.2deg); opacity: 0.45;"></div>
-          <div id="peek-back-1" class="word-card-peek absolute inset-0 rounded-[28px]" style="transform: translate3d(0, 8px, 0) scale(0.958) rotate(1.3deg); opacity: 0.74;"></div>
+          <div id="peek-back-2" aria-hidden="true" class="word-card-peek absolute inset-0 rounded-[26px] sm:rounded-[28px]" style="transform: translate3d(0, 15px, 0) scale(0.92) rotate(-1.8deg); opacity: 0.45;"></div>
+          <div id="peek-back-1" aria-hidden="true" class="word-card-peek word-card-peek-live absolute inset-0 rounded-[26px] sm:rounded-[28px] p-4 sm:p-6 flex flex-col justify-between" style="transform: translate3d(0, 7px, 0) scale(0.96) rotate(1deg); opacity: 0.78;"></div>
 
           <!-- Active Swipeable Word Page -->
           <article id="active-card" class="word-card relative z-10 w-full min-h-[395px] sm:min-h-[435px] rounded-[26px] sm:rounded-[28px] p-4 sm:p-6 flex flex-col justify-between">
@@ -1703,6 +1711,7 @@
     // =========================================================================
     // DOM REFERENCES
     // =========================================================================
+    const swipeStage = document.getElementById('swipe-stage');
     const cardStack = document.getElementById('card-stack');
     const activeCard = document.getElementById('active-card');
     const peek1 = document.getElementById('peek-back-1');
@@ -1866,6 +1875,8 @@
               style="background: var(--pill-active-bg); color: var(--pill-active-ink);">Clear Filters</button>
           </div>`;
         document.getElementById('empty-reset-btn')?.addEventListener('click', resetAllFilters);
+        peek1.innerHTML = '';
+        peekPreviewKey = '';
         progressLabel.textContent = '#00 · 0';
         seenLabel.textContent = '0 match';
         if (window.lucide) window.lucide.createIcons();
@@ -1885,8 +1896,8 @@
       // Reset transform & drag visual state before entrance
       activeCard.style.transform = '';
       activeCard.style.opacity = '';
-      activeCard.classList.remove('enter-right', 'enter-left', 'enter-fade', 'tint-known', 'tint-again');
-      if (animClass && animClass !== 'stack-promote') {
+      activeCard.classList.remove('enter-right', 'enter-left', 'enter-fade', 'tint-known', 'tint-again', 'swipe-ready');
+      if (animClass && animClass !== 'stack-promote' && animClass !== 'slide-in-left') {
         void activeCard.offsetWidth;
         activeCard.classList.add(animClass);
       }
@@ -2029,12 +2040,15 @@
       });
 
       renderPagination(deck);
+      renderPeekPreview('next');
       if (state.hasSwiped) swipeHint.style.opacity = '0.45';
       if (window.lucide && window.lucide.createIcons) {
         window.lucide.createIcons({ root: activeCard });
       }
       if (animClass === 'stack-promote') {
         startPromoteSpring(lastCommitProgress);
+      } else if (animClass === 'slide-in-left') {
+        startSlideInFromLeft();
       }
     }
 
@@ -2465,7 +2479,7 @@
     }
 
     // =========================================================================
-    // EFFORTLESS 2D DRAG + SPRING PHYSICS + STACK PROMOTION ENGINE
+    // ULTRA-RESPONSIVE 2D DRAG + LIVE PEEK PREVIEW + DIRECTIONAL STACK ENGINE
     // =========================================================================
     const prefersReducedMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -2480,10 +2494,10 @@
 
     function getDragBounds() {
       const cardW = activeCard.offsetWidth || 340;
-      const commitThreshold = clamp(cardW * 0.13, 42, 56);
-      const linearZoneX = clamp(cardW * 0.36, 115, 160);
-      const maxExtentX = clamp(window.innerWidth * 0.56, 190, 270);
-      return { commitThreshold, linearZoneX, maxExtentX, linearZoneY: 16, maxExtentY: 38 };
+      const commitThreshold = clamp(cardW * 0.095, 28, 38);
+      const linearZoneX = clamp(cardW * 0.38, 125, 175);
+      const maxExtentX = clamp(window.innerWidth * 0.56, 195, 275);
+      return { commitThreshold, linearZoneX, maxExtentX, linearZoneY: 14, maxExtentY: 34 };
     }
 
     let cardX = 0;
@@ -2504,6 +2518,7 @@
     let wasOverThreshold = false;
     let suppressClickUntil = 0;
     let lastCommitProgress = 0;
+    let peekPreviewKey = '';
     let velSamples = [];
 
     function cancelAllSprings() {
@@ -2512,26 +2527,104 @@
       if (promoteRaf) { cancelAnimationFrame(promoteRaf); promoteRaf = null; }
     }
 
+    function renderPeekPreview(direction = 'next') {
+      const deck = getCurrentDeck();
+      if (!peek1 || deck.length <= 1) {
+        if (peek1) peek1.innerHTML = '';
+        peekPreviewKey = '';
+        return;
+      }
+      const targetIdx = direction === 'prev'
+        ? (state.index - 1 + deck.length) % deck.length
+        : (state.index + 1) % deck.length;
+      const entry = deck[targetIdx];
+      if (!entry) return;
+
+      const isBlurred = state.recallMode && !state.revealedIds.has(entry.id);
+      const key = `${entry.id}:${isBlurred ? 1 : 0}`;
+      if (peekPreviewKey === key) return;
+      peekPreviewKey = key;
+
+      const meta = TIER_META[entry.tier];
+      const sizeClass = getWordSizeClass(entry.word);
+      peek1.innerHTML = `
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <span class="font-mono-meta text-[10px] uppercase tracking-[0.15em] px-2.5 py-1 rounded-full font-medium whitespace-nowrap"
+            style="background: var(--accent-soft); color: var(--accent);">
+            Stage ${meta.roman} · ${meta.name}
+          </span>
+          <span class="inline-flex items-center gap-1 text-[10px] font-mono-meta px-2.5 py-1 rounded-full border whitespace-nowrap"
+            style="border-color: var(--border); color: var(--ink-soft);">
+            <span>${escapeHtml(entry.source)}</span>
+          </span>
+        </div>
+
+        <div class="my-auto py-2.5 sm:py-3 text-center flex flex-col items-center">
+          <div class="flex items-center justify-center flex-wrap gap-x-2 gap-y-1 mb-2">
+            <span class="font-mono-meta text-[11px] uppercase tracking-[0.16em]" style="color: var(--ink-faint);">${escapeHtml(entry.pos)}</span>
+            <span class="w-1 h-1 rounded-full" style="background: var(--accent);"></span>
+            <span class="font-mono-meta text-[11px]" style="color: var(--ink-faint);">${escapeHtml(entry.phonetic)}</span>
+            <span class="w-1 h-1 rounded-full hidden sm:inline-block" style="background: var(--accent);"></span>
+            <span class="inline-flex items-center">${renderFreqBars(entry.freq)}</span>
+          </div>
+
+          <h2 class="word-title font-display font-semibold ${sizeClass} mb-2.5 px-1">
+            ${escapeHtml(entry.word)}
+          </h2>
+
+          <span class="inline-flex items-center gap-1.5 text-[11px] font-medium px-3 py-1 rounded-full mb-5 opacity-70"
+            style="background: var(--surface-muted); color: var(--ink-soft); border: 1px solid var(--border);">
+            <span>Listen</span>
+          </span>
+
+          <div class="w-full max-w-[92%] ornament-line mb-5"></div>
+
+          <div class="w-full text-left mb-4">
+            <p class="font-mono-meta text-[9px] uppercase tracking-[0.2em] mb-1.5" style="color: var(--ink-faint);">Definition</p>
+            <p class="text-[15px] sm:text-base leading-relaxed font-normal ${isBlurred ? 'recall-blurred' : ''}" style="color: var(--ink);">
+              ${escapeHtml(entry.definition)}
+            </p>
+          </div>
+
+          <div class="w-full text-left rounded-2xl p-4 border ${isBlurred ? 'recall-blurred' : ''}" style="background: var(--surface-muted); border-color: var(--border);">
+            <p class="font-mono-meta text-[9px] uppercase tracking-[0.2em] mb-1.5" style="color: var(--ink-faint);">In a sentence</p>
+            <p class="font-display italic text-[19px] sm:text-[21px] leading-snug" style="color: var(--ink);">
+              “${highlightSentence(entry.sentence, entry.highlight)}”
+            </p>
+          </div>
+
+          <p class="text-[11px] mt-3.5 text-center leading-snug" style="color: var(--ink-faint);">
+            ${escapeHtml(entry.etymology)}
+          </p>
+        </div>
+
+        <div class="flex items-center justify-between gap-2 pt-3 border-t opacity-55" style="border-color: var(--border);">
+          <span class="text-xs font-medium px-3 py-1.5 rounded-full" style="color: var(--ink-soft); background: var(--surface-muted); border: 1px solid var(--border);">Dictionary Notes</span>
+          <span class="text-xs font-medium px-3 py-1 rounded-full border" style="border-color: var(--border); color: var(--ink-soft);">Save</span>
+        </div>
+      `;
+    }
+
     function applyPeekPose(progress, x = 0) {
       const p = clamp(progress, 0, 1);
-      const p1x = (-x * 0.02).toFixed(2);
-      const p1y = (8 - p * 6).toFixed(2);
-      const p1s = (0.958 + p * 0.032).toFixed(4);
-      const p1r = (1.3 * (1 - p * 0.85)).toFixed(2);
-      const p1o = (0.74 + p * 0.18).toFixed(3);
+      const p1x = (-x * 0.015).toFixed(2);
+      const p1y = (7 - p * 6.5).toFixed(2);
+      const p1s = (0.96 + p * 0.036).toFixed(4);
+      const p1r = (1.0 * (1 - p * 0.9)).toFixed(2);
+      const p1o = (0.78 + p * 0.22).toFixed(3);
       peek1.style.transform = `translate3d(${p1x}px, ${p1y}px, 0) scale(${p1s}) rotate(${p1r}deg)`;
       peek1.style.opacity = p1o;
 
-      const p2y = (16 - p * 6).toFixed(2);
-      const p2s = (0.915 + p * 0.032).toFixed(4);
-      const p2r = (-2.2 * (1 - p * 0.65)).toFixed(2);
-      const p2o = (0.45 + p * 0.18).toFixed(3);
+      const p2y = (15 - p * 6).toFixed(2);
+      const p2s = (0.92 + p * 0.035).toFixed(4);
+      const p2r = (-1.8 * (1 - p * 0.65)).toFixed(2);
+      const p2o = (0.45 + p * 0.22).toFixed(3);
       peek2.style.transform = `translate3d(0, ${p2y}px, 0) scale(${p2s}) rotate(${p2r}deg)`;
       peek2.style.opacity = p2o;
     }
 
     function clearDragStamps() {
-      activeCard.classList.remove('tint-known', 'tint-again');
+      activeCard.classList.remove('tint-known', 'tint-again', 'swipe-ready');
       const sk = document.getElementById('stamp-known');
       const sa = document.getElementById('stamp-again');
       if (sk) sk.style.opacity = '0';
@@ -2540,10 +2633,10 @@
 
     function computePoseMetrics(x, y, interactive) {
       const { commitThreshold } = getDragBounds();
-      const rot = clamp(x * 0.052, -12, 12);
+      const rot = clamp(x * 0.055, -13, 13);
       const scale = interactive ? 1.012 : 1;
-      const opacity = clamp(1 - Math.abs(x) / 760, 0.86, 1);
-      const progress = clamp(Math.abs(x) / (commitThreshold * 2.1), 0, 1);
+      const opacity = clamp(1 - Math.abs(x) / 720, 0.86, 1);
+      const progress = clamp(Math.abs(x) / (commitThreshold * 2.4), 0, 1);
       return { rot, scale, opacity, progress, commitThreshold };
     }
 
@@ -2553,28 +2646,39 @@
         `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) rotate(${m.rot.toFixed(2)}deg) scale(${m.scale.toFixed(4)})`;
       activeCard.style.opacity = m.opacity.toFixed(3);
 
+      // Dynamically mirror the actual upcoming card under the active card based on drag direction
+      if (interactive) {
+        if (!state.sortMode && x > 4) {
+          renderPeekPreview('prev');
+        } else if (x <= 0) {
+          renderPeekPreview('next');
+        }
+      }
+
       applyPeekPose(m.progress, x);
 
       if (interactive) {
-        if (!wasOverThreshold && Math.abs(x) >= m.commitThreshold) {
+        const over = Math.abs(x) >= m.commitThreshold;
+        activeCard.classList.toggle('swipe-ready', over && !state.sortMode);
+        if (!wasOverThreshold && over) {
           wasOverThreshold = true;
-          haptic(6);
-        } else if (wasOverThreshold && Math.abs(x) < m.commitThreshold * 0.78) {
+          haptic(5);
+        } else if (wasOverThreshold && Math.abs(x) < m.commitThreshold * 0.72) {
           wasOverThreshold = false;
         }
       }
 
       if (state.sortMode) {
-        const ratio = clamp((Math.abs(x) - 14) / Math.max(1, m.commitThreshold - 10), 0, 1);
+        const ratio = clamp((Math.abs(x) - 10) / Math.max(1, m.commitThreshold - 6), 0, 1);
         const pop = Math.abs(x) >= m.commitThreshold ? 1.04 : (0.9 + ratio * 0.1);
         const sk = document.getElementById('stamp-known');
         const sa = document.getElementById('stamp-again');
-        if (x > 14) {
+        if (x > 10) {
           activeCard.classList.add('tint-known');
           activeCard.classList.remove('tint-again');
           if (sk) { sk.style.opacity = ratio.toFixed(3); sk.style.transform = `rotate(-8deg) scale(${pop.toFixed(3)})`; }
           if (sa) sa.style.opacity = '0';
-        } else if (x < -14) {
+        } else if (x < -10) {
           activeCard.classList.add('tint-again');
           activeCard.classList.remove('tint-known');
           if (sa) { sa.style.opacity = ratio.toFixed(3); sa.style.transform = `rotate(8deg) scale(${pop.toFixed(3)})`; }
@@ -2593,11 +2697,11 @@
 
     function startSnapBackSpring(initVx, initVy) {
       cancelAllSprings();
-      cardVx = clamp(initVx, -1400, 1400);
-      cardVy = clamp(initVy, -900, 900);
+      cardVx = clamp(initVx, -1300, 1300);
+      cardVy = clamp(initVy, -800, 800);
       const reduced = prefersReducedMotion();
-      const k = reduced ? 560 : 440;
-      const c = reduced ? 48 : 31;
+      const k = reduced ? 560 : 460;
+      const c = reduced ? 48 : 33;
       let lastT = performance.now();
 
       function step(now) {
@@ -2619,6 +2723,7 @@
           activeCard.style.opacity = '';
           clearDragStamps();
           applyPeekPose(0, 0);
+          renderPeekPreview('next');
           springRaf = null;
           return;
         }
@@ -2637,14 +2742,14 @@
       }
 
       const startT = performance.now();
-      const duration = 210;
-      const startP = clamp(fromProgress * 0.55, 0, 0.65);
+      const duration = 185;
+      const startP = clamp(fromProgress * 0.72, 0, 0.8);
 
       function applyPromote(p) {
         const inv = 1 - p;
         const cy = 7 * inv;
-        const cs = 0.966 + 0.034 * p;
-        const cr = 0.9 * inv;
+        const cs = 0.96 + 0.04 * p;
+        const cr = 1.0 * inv;
         const co = 0.88 + 0.12 * p;
         activeCard.style.transform = `translate3d(0, ${cy.toFixed(2)}px, 0) scale(${cs.toFixed(4)}) rotate(${cr.toFixed(2)}deg)`;
         activeCard.style.opacity = co.toFixed(3);
@@ -2658,6 +2763,49 @@
         const eased = startP + (1 - startP) * (1 - Math.pow(1 - raw, 3));
         applyPromote(eased);
 
+        if (raw < 1) {
+          promoteRaf = requestAnimationFrame(step);
+        } else {
+          activeCard.style.transform = '';
+          activeCard.style.opacity = '';
+          applyPeekPose(0, 0);
+          promoteRaf = null;
+        }
+      }
+      promoteRaf = requestAnimationFrame(step);
+    }
+
+    function startSlideInFromLeft() {
+      if (promoteRaf) { cancelAnimationFrame(promoteRaf); promoteRaf = null; }
+      if (prefersReducedMotion()) {
+        activeCard.style.transform = '';
+        activeCard.style.opacity = '';
+        applyPeekPose(0, 0);
+        return;
+      }
+
+      const startT = performance.now();
+      const duration = 220;
+      const startX = -Math.min(180, window.innerWidth * 0.42);
+
+      function applyFrame(p) {
+        const inv = 1 - p;
+        const cx = startX * inv;
+        const cy = 8 * inv;
+        const cr = -5 * inv;
+        const cs = 0.97 + 0.03 * p;
+        const co = 0.45 + 0.55 * p;
+        activeCard.style.transform = `translate3d(${cx.toFixed(2)}px, ${cy.toFixed(2)}px, 0) rotate(${cr.toFixed(2)}deg) scale(${cs.toFixed(4)})`;
+        activeCard.style.opacity = co.toFixed(3);
+        applyPeekPose(inv * 0.65, 0);
+      }
+
+      applyFrame(0);
+
+      function step(now) {
+        const raw = clamp((now - startT) / duration, 0, 1);
+        const eased = 1 - Math.pow(1 - raw, 3);
+        applyFrame(eased);
         if (raw < 1) {
           promoteRaf = requestAnimationFrame(step);
         } else {
@@ -2684,7 +2832,7 @@
       const ghost = activeCard.cloneNode(true);
       ghost.removeAttribute('id');
       ghost.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
-      ghost.classList.remove('relative', 'z-10', 'dragging', 'enter-right', 'enter-left', 'enter-fade');
+      ghost.classList.remove('relative', 'z-10', 'dragging', 'swipe-ready', 'enter-right', 'enter-left', 'enter-fade');
       ghost.classList.add('word-card-outgoing');
       ghost.setAttribute('aria-hidden', 'true');
       ghost.style.left = `${boxLeft}px`;
@@ -2698,19 +2846,19 @@
       ghost.style.opacity = m.opacity.toFixed(3);
       cardStack.appendChild(ghost);
 
-      const duration = prefersReducedMotion() ? 80 : 210;
-      const travelX = dir * Math.min(500, Math.max(320, window.innerWidth * 0.9));
-      const velBoost = clamp(vx * 0.12, -140, 140);
+      const duration = prefersReducedMotion() ? 75 : 195;
+      const travelX = dir * Math.min(480, Math.max(300, window.innerWidth * 0.88));
+      const velBoost = clamp(vx * 0.11, -130, 130);
       const endX = Math.abs(startX + velBoost) > Math.abs(travelX) ? (startX + velBoost) : (travelX + velBoost * 0.25);
-      const endY = startY + clamp(vy * 0.1, -60, 60) + 18;
+      const endY = startY + clamp(vy * 0.08, -45, 45) + 14;
       const startRot = m.rot;
-      const endRot = dir * 15;
+      const endRot = dir * 14;
       const startOpacity = m.opacity;
       const startT = performance.now();
 
       function step(now) {
         const rawP = clamp((now - startT) / duration, 0, 1);
-        const ease = 1 - Math.pow(1 - rawP, 2.4);
+        const ease = 1 - Math.pow(1 - rawP, 2.35);
         const curX = startX + (endX - startX) * ease;
         const curY = startY + (endY - startY) * ease;
         const curRot = startRot + (endRot - startRot) * ease;
@@ -2728,7 +2876,7 @@
       requestAnimationFrame(step);
     }
 
-    function commitCardTransition(dir, callback, startVx = dir * 560, startVy = -20) {
+    function commitCardTransition(dir, callback, startVx = dir * 560, startVy = -18) {
       cancelAllSprings();
       const startX = cardX;
       const startY = cardY;
@@ -2747,33 +2895,39 @@
     function animateNext() {
       if (!getCurrentDeck().length) return;
       haptic(6);
-      commitCardTransition(-1, () => goNext('stack-promote'), -640, -20);
+      renderPeekPreview('next');
+      commitCardTransition(-1, () => goNext('stack-promote'), -640, -18);
     }
 
     function animatePrev() {
       if (!getCurrentDeck().length) return;
       haptic(6);
-      commitCardTransition(1, () => goPrev('stack-promote'), 640, -20);
+      cancelAllSprings();
+      cardX = 0; cardY = 0; cardVx = 0; cardVy = 0;
+      wasOverThreshold = false;
+      clearDragStamps();
+      activeCard.classList.remove('dragging');
+      // Place previous card cleanly back on top from the left, tucking current card underneath
+      goPrev('slide-in-left');
     }
 
     function computeReleaseVelocity() {
       const now = performance.now();
-      while (velSamples.length > 2 && now - velSamples[0].t > 120) {
+      while (velSamples.length > 2 && now - velSamples[0].t > 130) {
         velSamples.shift();
       }
       if (velSamples.length < 2) return { vx: 0, vy: 0, peakVx: 0 };
 
       const first = velSamples[0];
       const last = velSamples[velSamples.length - 1];
-      const dt = Math.max(0.012, (last.t - first.t) / 1000);
+      const dt = Math.max(0.01, (last.t - first.t) / 1000);
       const vx = (last.x - first.x) / dt;
       const vy = (last.y - first.y) / dt;
 
-      // Capture peak directional segment speed so brief finger deceleration on liftoff never kills a flick
       let peakVx = vx;
       for (let i = 1; i < velSamples.length; i++) {
         const segDt = (velSamples[i].t - velSamples[i - 1].t) / 1000;
-        if (segDt >= 0.005) {
+        if (segDt >= 0.004) {
           const segVx = (velSamples[i].x - velSamples[i - 1].x) / segDt;
           if (Math.abs(segVx) > Math.abs(peakVx)) peakVx = segVx;
         }
@@ -2781,9 +2935,12 @@
       return { vx, vy, peakVx };
     }
 
-    activeCard.addEventListener('pointerdown', (e) => {
+    const dragTarget = swipeStage || activeCard;
+
+    dragTarget.addEventListener('pointerdown', (e) => {
       if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
       if (!getCurrentDeck().length) return;
+      if (e.target && e.target.closest('button, a, input, textarea, select')) return;
 
       cancelAllSprings();
       pointerActive = true;
@@ -2796,34 +2953,34 @@
       wasOverThreshold = Math.abs(cardX) >= getDragBounds().commitThreshold;
 
       // If catching the card mid-spring, engage immediately without jumping
-      dragEngaged = Math.hypot(cardX, cardY) > 5;
+      dragEngaged = Math.hypot(cardX, cardY) > 4;
       if (dragEngaged) {
         activeCard.classList.add('dragging');
-        try { activeCard.setPointerCapture(pointerId); } catch (_) {}
+        try { dragTarget.setPointerCapture(pointerId); } catch (_) {}
       }
 
       velSamples = [{ x: e.clientX, y: e.clientY, t: dragStartTime }];
     });
 
-    activeCard.addEventListener('pointermove', (e) => {
+    dragTarget.addEventListener('pointermove', (e) => {
       if (!pointerActive || e.pointerId !== pointerId) return;
       const rawDx = e.clientX - dragStartX;
       const rawDy = e.clientY - dragStartY;
 
       if (!dragEngaged) {
-        if (Math.hypot(rawDx, rawDy) < 5) return;
+        if (Math.hypot(rawDx, rawDy) < 3) return;
         dragEngaged = true;
         activeCard.classList.add('dragging');
-        try { activeCard.setPointerCapture(pointerId); } catch (_) {}
+        try { dragTarget.setPointerCapture(pointerId); } catch (_) {}
       }
 
       const b = getDragBounds();
       cardX = rubberBand(originX + rawDx, b.linearZoneX, b.maxExtentX);
-      cardY = rubberBand(originY + rawDy * 0.35, b.linearZoneY, b.maxExtentY);
+      cardY = rubberBand(originY + rawDy * 0.28, b.linearZoneY, b.maxExtentY);
 
       const now = performance.now();
       velSamples.push({ x: e.clientX, y: e.clientY, t: now });
-      while (velSamples.length > 8 && now - velSamples[0].t > 130) {
+      while (velSamples.length > 8 && now - velSamples[0].t > 140) {
         velSamples.shift();
       }
 
@@ -2834,12 +2991,27 @@
       if (!pointerActive) return;
       if (e && e.pointerId !== undefined && e.pointerId !== pointerId) return;
 
-      const wasDragged = dragEngaged;
+      const now = performance.now();
+      let wasDragged = dragEngaged;
+
+      // Capture final pointerup coordinates so rapid 1-2 frame mobile flicks are NEVER dropped
+      if (e && e.type === 'pointerup' && typeof e.clientX === 'number') {
+        const finalRawDx = e.clientX - dragStartX;
+        const finalRawDy = e.clientY - dragStartY;
+        const b = getDragBounds();
+        if (wasDragged || (Math.abs(finalRawDx) >= 12 && Math.abs(finalRawDx) >= Math.abs(finalRawDy))) {
+          wasDragged = true;
+          cardX = rubberBand(originX + finalRawDx, b.linearZoneX, b.maxExtentX);
+          cardY = rubberBand(originY + finalRawDy * 0.28, b.linearZoneY, b.maxExtentY);
+          velSamples.push({ x: e.clientX, y: e.clientY, t: now });
+        }
+      }
+
       pointerActive = false;
       dragEngaged = false;
       if (dragRaf) { cancelAnimationFrame(dragRaf); dragRaf = null; }
       activeCard.classList.remove('dragging');
-      try { if (pointerId !== null && activeCard.hasPointerCapture(pointerId)) activeCard.releasePointerCapture(pointerId); } catch (_) {}
+      try { if (pointerId !== null && dragTarget.hasPointerCapture(pointerId)) dragTarget.releasePointerCapture(pointerId); } catch (_) {}
       pointerId = null;
 
       if (!wasDragged) {
@@ -2853,15 +3025,18 @@
         return;
       }
 
-      suppressClickUntil = performance.now() + 240;
+      suppressClickUntil = now + 240;
 
-      const elapsed = performance.now() - dragStartTime;
+      const elapsed = Math.max(1, now - dragStartTime);
       const { vx, vy, peakVx } = computeReleaseVelocity();
-      const effectiveVx = Math.sign(peakVx) === Math.sign(cardX) && Math.abs(peakVx) > Math.abs(vx) ? peakVx : vx;
-      const { commitThreshold } = getDragBounds();
+      const totalVx = (cardX - originX) / (elapsed / 1000);
+      let effectiveVx = vx;
+      if (Math.sign(peakVx) === Math.sign(cardX) && Math.abs(peakVx) > Math.abs(effectiveVx)) effectiveVx = peakVx;
+      if (Math.sign(totalVx) === Math.sign(cardX) && Math.abs(totalVx) > Math.abs(effectiveVx)) effectiveVx = totalVx;
 
-      const isQuickFlick = (Math.abs(effectiveVx) > 220 && Math.abs(cardX) > 16 && Math.sign(effectiveVx) === Math.sign(cardX))
-        || (elapsed < 220 && Math.abs(cardX) > 26);
+      const { commitThreshold } = getDragBounds();
+      const isQuickFlick = (Math.abs(effectiveVx) >= 130 && Math.abs(cardX) >= 14 && Math.sign(effectiveVx) === Math.sign(cardX))
+        || (elapsed < 280 && Math.abs(cardX) >= 20);
       const commitRight = cardX >= commitThreshold || (isQuickFlick && cardX > 0);
       const commitLeft = cardX <= -commitThreshold || (isQuickFlick && cardX < 0);
 
@@ -2877,16 +3052,17 @@
         commitCardTransition(-1, () => goNext('stack-promote'), effectiveVx, vy);
       } else if (!state.sortMode && commitRight) {
         haptic(8);
+        renderPeekPreview('prev');
         commitCardTransition(1, () => goPrev('stack-promote'), effectiveVx, vy);
       } else {
         wasOverThreshold = false;
-        startSnapBackSpring(vx, vy * 0.35);
+        startSnapBackSpring(vx, vy * 0.3);
       }
     }
 
-    activeCard.addEventListener('pointerup', finishDrag);
-    activeCard.addEventListener('pointercancel', finishDrag);
-    activeCard.addEventListener('lostpointercapture', () => {
+    dragTarget.addEventListener('pointerup', finishDrag);
+    dragTarget.addEventListener('pointercancel', finishDrag);
+    dragTarget.addEventListener('lostpointercapture', () => {
       if (pointerActive && dragEngaged) finishDrag();
     });
 
