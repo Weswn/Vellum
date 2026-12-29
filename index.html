@@ -420,6 +420,42 @@
       color: var(--accent);
       cursor: pointer;
     }
+    /* Sort-mode drag stamps & tints */
+    .drag-stamp {
+      position: absolute;
+      top: 18px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 30;
+      transition: opacity 0.12s ease, transform 0.12s ease;
+    }
+    .drag-stamp.known {
+      left: 18px;
+      color: #166534;
+      background: rgba(220, 252, 231, 0.92);
+      border: 1.5px solid #22c55e;
+      transform: rotate(-8deg) scale(0.92);
+    }
+    .drag-stamp.again {
+      right: 18px;
+      color: #92400e;
+      background: rgba(254, 243, 199, 0.92);
+      border: 1.5px solid #f59e0b;
+      transform: rotate(8deg) scale(0.92);
+    }
+    .word-card.tint-known {
+      box-shadow: 0 28px 65px -20px rgba(34, 197, 94, 0.38), 0 0 0 2px rgba(34, 197, 94, 0.55) !important;
+    }
+    .word-card.tint-again {
+      box-shadow: 0 28px 65px -20px rgba(245, 158, 11, 0.38), 0 0 0 2px rgba(245, 158, 11, 0.55) !important;
+    }
   </style>
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -573,7 +609,7 @@
           <span id="progress-label" class="font-mono-meta">#01 · 60+</span>
           <span id="swipe-hint" class="flex items-center gap-1.5 tracking-wide">
             <i data-lucide="infinity" class="w-3.5 h-3.5" style="color: var(--accent);"></i>
-            <span id="stream-status-text">Swipe ←/→ browse · ↑ know · ↓ retry</span>
+            <span id="stream-status-text">Swipe ←/→ to browse</span>
           </span>
           <span id="seen-label" class="font-mono-meta">1 seen</span>
         </div>
@@ -781,6 +817,16 @@
             <p class="text-[11px] mt-0.5" style="color: var(--ink-faint);">Blur definitions until you tap to reveal</p>
           </div>
           <input id="recall-mode-toggle" type="checkbox" class="w-4 h-4 accent-[#5e6f46]" />
+        </label>
+
+        <!-- Sort Mode (Horizontal Know/Again Swipe) Toggle -->
+        <label class="flex items-center justify-between gap-3 p-3.5 rounded-2xl border cursor-pointer"
+          style="background: var(--surface-muted); border-color: var(--border);">
+          <div>
+            <p class="font-medium text-xs" style="color: var(--ink);">Sort swipe mode</p>
+            <p class="text-[11px] mt-0.5" style="color: var(--ink-faint);">Right = Known (green) · Left = Again (amber)</p>
+          </div>
+          <input id="sort-mode-toggle" type="checkbox" class="w-4 h-4 accent-[#5e6f46]" />
         </label>
 
         <!-- Night Reading Mode Toggle -->
@@ -1502,6 +1548,7 @@
       },
       mastered: {},
       recallMode: false,
+      sortMode: false,
       nightMode: false,
       revealedIds: new Set()
     };
@@ -1516,6 +1563,7 @@
         if (parsed.mastered && typeof parsed.mastered === 'object') state.mastered = parsed.mastered;
         if (typeof parsed.nightMode === 'boolean') state.nightMode = parsed.nightMode;
         if (typeof parsed.recallMode === 'boolean') state.recallMode = parsed.recallMode;
+        if (typeof parsed.sortMode === 'boolean') state.sortMode = parsed.sortMode;
         if (Array.isArray(parsed.customWords)) {
           parsed.customWords.forEach(cw => {
             if (cw && cw.id && cw.word && cw.tier >= 1 && cw.tier <= 7 && !wordMap[cw.id]) {
@@ -1538,7 +1586,8 @@
           customWords: state.customWords,
           mastered: state.mastered,
           nightMode: state.nightMode,
-          recallMode: state.recallMode
+          recallMode: state.recallMode,
+          sortMode: state.sortMode
         }));
       } catch (_) {}
     }
@@ -1746,6 +1795,34 @@
       });
     }
 
+    function markMastered(entry) {
+      if (!entry) return;
+      state.mastered[entry.id] = Date.now() + 7 * 24 * 60 * 60 * 1000;
+      persist();
+      haptic(16);
+      showToast(`Mastered “${entry.word}” · resting 7 days`);
+      renderCard('enter-right');
+    }
+
+    function queueReviewSoon(entry) {
+      if (!entry) return;
+      const arr = state.deckOrders[state.tier];
+      const curPos = arr.indexOf(entry.id);
+      if (curPos >= 0 && arr.length > 3) {
+        arr.splice(curPos, 1);
+        arr.splice(Math.min(arr.length, curPos + 3), 0, entry.id);
+      }
+      haptic(12);
+      showToast(`Queued “${entry.word}” for review shortly`);
+      renderCard('enter-left');
+    }
+
+    function updateSwipeHintText() {
+      const el = document.getElementById('stream-status-text');
+      if (!el) return;
+      el.textContent = state.sortMode ? '← Again · → Known (arrows browse)' : 'Swipe ←/→ to browse';
+    }
+
     function renderCard(animClass = '') {
       const deck = getCurrentDeck();
       updateFilterIndicators(deck);
@@ -1780,13 +1857,17 @@
       // Reset transform before entrance
       activeCard.style.transform = '';
       activeCard.style.opacity = '';
-      activeCard.classList.remove('enter-right', 'enter-left', 'enter-fade');
+      activeCard.classList.remove('enter-right', 'enter-left', 'enter-fade', 'tint-known', 'tint-again');
       if (animClass) {
         void activeCard.offsetWidth;
         activeCard.classList.add(animClass);
       }
 
       activeCard.innerHTML = `
+        <!-- Live Sort-Mode Stamps -->
+        <span id="stamp-known" class="drag-stamp known">Known</span>
+        <span id="stamp-again" class="drag-stamp again">Again</span>
+
         <!-- Top Metadata Row (Zero-Overlap Mobile Layout) -->
         <div class="flex items-center justify-between gap-2 flex-wrap">
           <span class="font-mono-meta text-[10px] uppercase tracking-[0.15em] px-2.5 py-1 rounded-full font-medium whitespace-nowrap"
@@ -1859,7 +1940,12 @@
             <span>Dictionary Notes</span>
           </button>
 
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-1.5 sm:gap-2">
+            <button type="button" data-action="master" title="Mark as known (rest 7 days)" aria-label="Mark as known"
+              class="w-8 h-8 rounded-full flex items-center justify-center border transition hover:opacity-85"
+              style="border-color: var(--border); color: var(--accent); background: var(--accent-soft);">
+              <i data-lucide="check" class="w-3.5 h-3.5"></i>
+            </button>
             <button type="button" data-action="copy" title="Copy word & sentence" aria-label="Copy word and sentence"
               class="w-8 h-8 rounded-full flex items-center justify-center border transition hover:opacity-85"
               style="border-color: var(--border); color: var(--ink-soft);">
@@ -1889,6 +1975,10 @@
       activeCard.querySelector('[data-action="speak"]')?.addEventListener('click', (e) => {
         e.stopPropagation();
         speakWord(entry.word);
+      });
+      activeCard.querySelector('[data-action="master"]')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        markMastered(entry);
       });
       activeCard.querySelector('[data-action="copy"]')?.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -2056,7 +2146,7 @@
         }
       } finally {
         isDrawingLive = false;
-        if (statusEl) statusEl.textContent = 'Swipe ←/→ browse · ↑ know · ↓ retry';
+        updateSwipeHintText();
       }
       return null;
     }
@@ -2365,19 +2455,35 @@
       const dx = e.clientX - dragStartX;
       const dy = e.clientY - dragStartY;
 
-      currentDY = dy;
-      if (Math.abs(dy) > Math.abs(dx) * 1.3 && Math.abs(dy) > 20) {
-        const yOpacity = Math.max(0.7, 1 - Math.abs(dy) / 380);
-        activeCard.style.transform = `translateY(${dy * 0.55}px) scale(${1 - Math.abs(dy) / 1800})`;
-        activeCard.style.opacity = String(yOpacity);
-        return;
-      }
+      // Ignore mostly-vertical scrolls so Android gestures stay completely natural
+      if (Math.abs(dy) > Math.abs(dx) * 1.4 && Math.abs(dx) < 18) return;
 
       currentDX = dx;
       const rot = Math.max(-12, Math.min(12, dx * 0.038));
       const opacity = Math.max(0.65, 1 - Math.abs(dx) / 520);
       activeCard.style.transform = `translateX(${dx}px) rotate(${rot}deg)`;
       activeCard.style.opacity = String(opacity);
+
+      if (state.sortMode) {
+        const sk = document.getElementById('stamp-known');
+        const sa = document.getElementById('stamp-again');
+        const p = Math.min(1, Math.abs(dx) / 72);
+        if (dx > 18) {
+          activeCard.classList.add('tint-known');
+          activeCard.classList.remove('tint-again');
+          if (sk) { sk.style.opacity = String(p); sk.style.transform = `rotate(-8deg) scale(${0.92 + p * 0.1})`; }
+          if (sa) sa.style.opacity = '0';
+        } else if (dx < -18) {
+          activeCard.classList.add('tint-again');
+          activeCard.classList.remove('tint-known');
+          if (sa) { sa.style.opacity = String(p); sa.style.transform = `rotate(8deg) scale(${0.92 + p * 0.1})`; }
+          if (sk) sk.style.opacity = '0';
+        } else {
+          activeCard.classList.remove('tint-known', 'tint-again');
+          if (sk) sk.style.opacity = '0';
+          if (sa) sa.style.opacity = '0';
+        }
+      }
 
       // Subtle response on peeking cards
       const progress = Math.min(1, Math.abs(dx) / 140);
@@ -2396,28 +2502,24 @@
       peek1.style.transform = 'translateY(7px) scale(0.96) rotate(1.3deg)';
       peek2.style.transform = 'translateY(14px) scale(0.92) rotate(-2.2deg)';
 
+      const sk = document.getElementById('stamp-known');
+      const sa = document.getElementById('stamp-again');
+      if (sk) sk.style.opacity = '0';
+      if (sa) sa.style.opacity = '0';
+      activeCard.classList.remove('tint-known', 'tint-again');
+
       const threshold = 68;
-      const vThreshold = 78;
-      if (Math.abs(currentDY) >= vThreshold && Math.abs(currentDY) > Math.abs(currentDX) * 1.25) {
+      if (state.sortMode) {
         const cur = getCurrentWord();
-        if (currentDY < 0 && cur) {
-          // Swipe UP = Mastered (spaced repetition: pause 7 days)
-          state.mastered[cur.id] = Date.now() + 7 * 24 * 60 * 60 * 1000;
-          persist();
-          haptic(18);
-          showToast(`Mastered “${cur.word}” · resting 7 days`);
-          renderCard('enter-fade');
-        } else if (currentDY > 0 && cur) {
-          // Swipe DOWN = Review again in 3 cards
-          const arr = state.deckOrders[state.tier];
-          const curPos = arr.indexOf(cur.id);
-          if (curPos >= 0 && arr.length > 3) {
-            arr.splice(curPos, 1);
-            arr.splice(Math.min(arr.length, curPos + 3), 0, cur.id);
-          }
-          haptic(12);
-          showToast(`Queued “${cur.word}” for review shortly`);
-          renderCard('enter-right');
+        if (currentDX >= threshold && cur) {
+          markMastered(cur);
+        } else if (currentDX <= -threshold && cur) {
+          queueReviewSoon(cur);
+        } else {
+          activeCard.style.transition = 'transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease';
+          activeCard.style.transform = '';
+          activeCard.style.opacity = '';
+          setTimeout(() => { activeCard.style.transition = ''; }, 340);
         }
       } else if (currentDX <= -threshold) {
         haptic(8);
@@ -2798,6 +2900,7 @@
     }
 
     const recallModeToggle = document.getElementById('recall-mode-toggle');
+    const sortModeToggle = document.getElementById('sort-mode-toggle');
     const nightModeToggle = document.getElementById('night-mode-toggle');
     const drawBatchBtn = document.getElementById('draw-batch-btn');
 
@@ -2805,6 +2908,8 @@
       document.body.classList.toggle('night-mode', !!state.nightMode);
       if (nightModeToggle) nightModeToggle.checked = !!state.nightMode;
       if (recallModeToggle) recallModeToggle.checked = !!state.recallMode;
+      if (sortModeToggle) sortModeToggle.checked = !!state.sortMode;
+      updateSwipeHintText();
     }
 
     if (recallModeToggle) {
@@ -2822,6 +2927,14 @@
         applyVisualModes();
         persist();
         showToast(state.nightMode ? 'Night reading mode on' : 'Daylight palettes restored');
+      });
+    }
+    if (sortModeToggle) {
+      sortModeToggle.addEventListener('change', () => {
+        state.sortMode = sortModeToggle.checked;
+        updateSwipeHintText();
+        persist();
+        showToast(state.sortMode ? 'Sort mode on: → Known · ← Again' : 'Browse mode: ←/→ turn pages');
       });
     }
     if (drawBatchBtn) {
